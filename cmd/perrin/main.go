@@ -22,8 +22,10 @@ import (
 	"github.com/mevarx/Perrin/internal/config"
 	"github.com/mevarx/Perrin/internal/ignore"
 	"github.com/mevarx/Perrin/internal/mcp"
+	"github.com/mevarx/Perrin/internal/memory"
 	"github.com/mevarx/Perrin/internal/provider"
 	"github.com/mevarx/Perrin/internal/session"
+	"github.com/mevarx/Perrin/internal/skills"
 	"github.com/mevarx/Perrin/internal/tools"
 	"github.com/mevarx/Perrin/internal/tui"
 )
@@ -54,6 +56,7 @@ var (
 	flagHeadlessReserve     string
 	flagHeadlessEdit        bool
 	flagPromptProfile       string
+	flagSelfImprove         string
 	flagHeadlessContext     []string
 	flagHeadlessRequired    []string
 	flagHeadlessGoCalls     []string
@@ -88,6 +91,7 @@ func main() {
 	rootCmd.Flags().StringVar(&flagHeadlessReserve, "headless-final-reserve", "fixed", "Time reserved for a final answer (fixed or adaptive)")
 	rootCmd.Flags().BoolVar(&flagHeadlessEdit, "headless-edit", false, "Focus a headless session on file tools and direct edits")
 	rootCmd.Flags().StringVar(&flagPromptProfile, "prompt-profile", string(agent.PromptProfileGeneral), "Primary agent prompt profile (general or lean)")
+	rootCmd.Flags().StringVar(&flagSelfImprove, "self-improve", "", "Override self-improvement reflection mode (off, nudge, or auto)")
 	rootCmd.Flags().StringArrayVar(&flagHeadlessContext, "headless-context-file", nil, "Workspace file to read before each headless turn (repeatable)")
 	rootCmd.Flags().StringArrayVar(&flagHeadlessRequired, "headless-require-edit", nil, "Workspace file that must change before a focused edit turn completes (repeatable)")
 	rootCmd.Flags().StringArrayVar(&flagHeadlessGoCalls, "headless-require-go-call", nil, "Require an edited Go function to make a named call (path.go:caller:callee, repeatable)")
@@ -134,6 +138,9 @@ func main() {
 	rootCmd.AddCommand(newSessionCommand())
 	rootCmd.AddCommand(newProviderCommand())
 	rootCmd.AddCommand(newAuthCommand())
+	rootCmd.AddCommand(newMemoryCommand())
+	rootCmd.AddCommand(newSkillsCommand())
+	rootCmd.AddCommand(newCuratorCommand())
 
 	logsCmd := &cobra.Command{
 		Use:   "logs",
@@ -548,6 +555,42 @@ func runAgent(cmd *cobra.Command, args []string) error {
 		_ = approval.SetMode(tools.PermissionMode(cfg.Permissions.Mode))
 	}
 
+	selfImproveCfg := agent.SelfImproveSettingsFromConfig(cfg)
+	if flagSelfImprove != "" {
+		switch strings.ToLower(strings.TrimSpace(flagSelfImprove)) {
+		case config.SelfImproveOff, config.SelfImproveNudge, config.SelfImproveAuto:
+			selfImproveCfg.Mode = strings.ToLower(strings.TrimSpace(flagSelfImprove))
+		default:
+			return fmt.Errorf("unknown --self-improve %q: choose off, nudge, or auto", flagSelfImprove)
+		}
+	} else if flagHeadless {
+		// Keep headless JSONL sessions deterministic unless the caller opts in with --self-improve.
+		selfImproveCfg.Mode = config.SelfImproveOff
+	}
+
+	var memStore *memory.Store
+	if cfg.Memory.Enabled {
+		if st, merr := memory.Open(config.MemoryDir(), memoryRedactor); merr != nil {
+			slog.Warn("failed to open persistent memory store", "error", merr)
+		} else {
+			memStore = st
+			defer func() {
+				if cerr := memStore.Close(); cerr != nil {
+					slog.Warn("failed to close memory store", "error", cerr)
+				}
+			}()
+		}
+	}
+
+	var skillsStore *skills.Store
+	if cfg.Skills.Enabled {
+		if st, serr := skills.Open(config.SkillsDir(), memoryRedactor); serr != nil {
+			slog.Warn("failed to open skills store", "error", serr)
+		} else {
+			skillsStore = st
+		}
+	}
+
 	// One guard config for both UI paths so they agree on when a turn may stop.
 	guardCfg := agent.LoopGuardConfig{
 		MaxIterations:    cfg.Tools.MaxToolIterations,
@@ -563,6 +606,9 @@ func runAgent(cmd *cobra.Command, args []string) error {
 	loop.ContextManager.KeepRecentTokens = cfg.Context.KeepRecentTokens
 	loop.Plan = planStore
 	loop.Scratchpad = scratchpadStore
+	loop.Memory = memStore
+	loop.Skills = skillsStore
+	loop.SelfImprove = selfImproveCfg
 	loop.VerifyCommand = verifyCommand
 	loop.VerifyOnCompletion = cfg.Tools.VerifyOnCompletion
 	loop.GoEditDiagnostics = cfg.Tools.GoEditDiagnostics
@@ -576,6 +622,7 @@ func runAgent(cmd *cobra.Command, args []string) error {
 	orchestration := agent.OrchestrationConfig{Enabled: flagOrchestrate}
 	loop.WorkerSettings = workers
 	loop.RegisterGoSemanticTools()
+	loop.RegisterMemoryAndSkillTools(cfg.Memory.RequireApproval, cfg.Skills.RequireApproval)
 	loop.SetOrchestration(orchestration)
 
 	// Headless wins over --tui: the default --tui=true must not open a TUI on a
@@ -595,6 +642,7 @@ func runAgent(cmd *cobra.Command, args []string) error {
 		loop.EditContextFiles = flagHeadlessContext
 		loop.RequiredEditFiles = flagHeadlessRequired
 		loop.RequiredGoCalls = requiredCalls
+		loop.EnsureSystemPrompt()
 		return runHeadless(ctx, os.Stdin, os.Stdout, loop)
 	}
 
@@ -612,9 +660,17 @@ func runAgent(cmd *cobra.Command, args []string) error {
 				sidebar.SessionTitle = rec.Title
 			}
 		}
-		return tui.Run(ctx, providerRegistry, sess, toolRegistry, approval, version, workspaceRoot, guardCfg, cfg.Tools.MaxContextTokens, cfg.Context.AutoCompact, cfg.Context.KeepRecentTokens, planStore, scratchpadStore, verifyCommand, cfg.Tools.VerifyOnCompletion, verifyTimeout, cfg.Tools.VerifyRetryOnFailure, motion, theme, sidebar, hookRunner, workers, orchestration, promptProfile)
+		harness := tui.HarnessSettings{
+			Memory:                memStore,
+			Skills:                skillsStore,
+			SelfImprove:           selfImproveCfg,
+			MemoryRequireApproval: cfg.Memory.RequireApproval,
+			SkillsRequireApproval: cfg.Skills.RequireApproval,
+		}
+		return tui.Run(ctx, providerRegistry, sess, toolRegistry, approval, version, workspaceRoot, guardCfg, cfg.Tools.MaxContextTokens, cfg.Context.AutoCompact, cfg.Context.KeepRecentTokens, planStore, scratchpadStore, verifyCommand, cfg.Tools.VerifyOnCompletion, verifyTimeout, cfg.Tools.VerifyRetryOnFailure, motion, theme, sidebar, hookRunner, workers, orchestration, promptProfile, harness)
 	}
 
+	_, _ = loop.RunCuratorMaintenance()
 	return loop.Run(ctx)
 }
 
@@ -1033,6 +1089,37 @@ func runDoctor(cmd *cobra.Command, args []string) error {
 			fmt.Printf("✓ %-14s owner-only storage (0600/0700)\n", "sessions")
 		} else {
 			for _, warning := range warnings {
+				fmt.Println(warning)
+			}
+		}
+
+		memDir := config.MemoryDir()
+		memDB := filepath.Join(memDir, "memory.db")
+		var memWarnings []string
+		for _, path := range []string{memDir, memDB, memDB + "-wal", memDB + "-shm", filepath.Join(memDir, "USER.md")} {
+			if warning := sessionStorageWarning(path); warning != "" {
+				memWarnings = append(memWarnings, warning)
+			}
+		}
+		if len(memWarnings) == 0 {
+			fmt.Printf("✓ %-14s owner-only storage (0600/0700)\n", "memory")
+		} else {
+			for _, warning := range memWarnings {
+				fmt.Println(warning)
+			}
+		}
+
+		skillsDir := config.SkillsDir()
+		var skillWarnings []string
+		for _, path := range []string{skillsDir, filepath.Join(skillsDir, ".usage.json"), filepath.Join(skillsDir, ".ledger.jsonl")} {
+			if warning := sessionStorageWarning(path); warning != "" {
+				skillWarnings = append(skillWarnings, warning)
+			}
+		}
+		if len(skillWarnings) == 0 {
+			fmt.Printf("✓ %-14s owner-only storage (0600/0700)\n", "skills")
+		} else {
+			for _, warning := range skillWarnings {
 				fmt.Println(warning)
 			}
 		}

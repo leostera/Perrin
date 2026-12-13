@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/mevarx/Perrin/internal/hooks"
+	"github.com/mevarx/Perrin/internal/memory"
 	"github.com/mevarx/Perrin/internal/provider"
 	"github.com/mevarx/Perrin/internal/pubsub"
 	"github.com/mevarx/Perrin/internal/safetext"
+	"github.com/mevarx/Perrin/internal/skills"
 	"github.com/mevarx/Perrin/internal/tools"
 )
 
@@ -159,10 +161,12 @@ const DefaultVerifyTimeout = 120 * time.Second
 // readOnlyToolNames are built-in tools that never modify the workspace, so a
 // round containing only these must not trigger auto-verify.
 var readOnlyToolNames = map[string]bool{
-	"file_read":   true,
-	"code_search": true,
-	"plan":        true,
-	"scratchpad":  true,
+	"file_read":     true,
+	"code_search":   true,
+	"plan":          true,
+	"scratchpad":    true,
+	"memory_search": true,
+	"skill_view":    true,
 }
 
 // toolExecutionLimit bounds how many independent read-only calls a single
@@ -201,6 +205,16 @@ type AgentLoop struct {
 	// scratchpad tool. Its content is mirrored into the session and rendered
 	// into the system prompt after each successful write.
 	Scratchpad *tools.ScratchpadStore
+	// Memory, when set, provides cross-session persistent memory (USER.md,
+	// workspace MEMORY.md, SQLite+FTS5 recall, and episode logging).
+	Memory *memory.Store
+	// Skills, when set, provides reusable procedural skills (SKILL.md), usage
+	// telemetry, audit ledger with rollback, and deterministic curator lifecycle.
+	Skills *skills.Store
+	// SelfImprove configures persistent memory prompt budgets, curator cadence,
+	// and bounded post-turn self-improvement reflection.
+	SelfImprove         SelfImproveSettings
+	completedModelTurns int
 	// VerifyCommand, when non-empty, runs after any provider round that
 	// executed a mutating tool. The user configured it explicitly, so it runs
 	// without the approval gate, like shell_exec.
@@ -482,6 +496,16 @@ func (a *AgentLoop) EnsureSystemPrompt() {
 	opts.Profile = a.PromptProfile
 	opts.FocusedEdits = a.FocusedEdits
 	if !a.FocusedEdits {
+		if a.Memory != nil && a.SelfImprove.InjectMemory {
+			if mem, err := a.Memory.RenderCorePrompt(a.WorkspaceRoot, a.SelfImprove.MaxUserChars, a.SelfImprove.MaxWorkspaceChars); err == nil {
+				opts.Memory = mem
+			}
+		}
+		if a.Skills != nil {
+			if idx, err := a.Skills.RenderIndexPrompt(a.WorkspaceRoot, a.SelfImprove.MaxIndexChars); err == nil {
+				opts.SkillsIndex = idx
+			}
+		}
 		if a.Plan != nil {
 			opts.Plan = a.Plan.Render()
 		}
@@ -639,7 +663,10 @@ func (a *AgentLoop) executeTurn(ctx context.Context, input string) (err error) {
 		}
 		return err
 	}
-	return a.streamResponse(ctx, m)
+	err = a.streamResponse(ctx, m)
+	ep := a.recordTurnEpisode(m, input, err)
+	a.maybeSelfImprove(ctx, m, input, err, ep)
+	return err
 }
 
 // errExitRequested signals that a slash command asked the UI to quit.
@@ -670,6 +697,12 @@ func (a *AgentLoop) handleSlashCommand(ctx context.Context, input string) Comman
 		Hooks:          a.Hooks,
 		Plan:           a.Plan,
 		PlanMode:       a.planCommand,
+		Memory:         a.Memory,
+		Skills:         a.Skills,
+		MemoryCmd:      a.memoryCommand,
+		SkillsCmd:      a.skillsCommand,
+		LearnCmd:       a.learnCommand,
+		CuratorCmd:     a.curatorCommand,
 	}
 	previousSession := a.Session.ID()
 	res := HandleCommand(ctx, cmdCtx, input)
@@ -745,7 +778,9 @@ func (a *AgentLoop) streamResponseGuarded(ctx context.Context, guard *LoopGuard,
 		// A round boundary is the only place steering enters the request.
 		// Draining here, before compaction and truncation, means the steered
 		// text is accounted for by both.
-		a.drainSteering()
+		if a.drainSteering() > 0 {
+			m.userSteered = true
+		}
 
 		p, activeProvName, err := a.resolveProvider()
 		if err != nil {
@@ -1488,6 +1523,7 @@ func (a *AgentLoop) finishToolCalls(ctx context.Context, entries []*preparedTool
 		}
 
 		if e.err != nil {
+			m.recordToolOutcome(tc.Name, e.err.Error())
 			msg := fmt.Sprintf("Error executing %s: %v", tc.Name, e.err)
 			if extra := hookExtraText(e.hookContext, post); extra != "" {
 				msg += "\n" + extra
@@ -1509,6 +1545,9 @@ func (a *AgentLoop) finishToolCalls(ctx context.Context, entries []*preparedTool
 			result = appendHookExtra(result, extra)
 		}
 		result, _ = tools.RedactToolResult(result, nil)
+		if e.executed {
+			m.recordToolOutcome(tc.Name, result.Error)
+		}
 		if _, ok := e.tool.(*tools.ReportBlockerTool); ok && e.executed && result.Error == "" && result.Data != nil {
 			var report tools.BlockerReport
 			if json.Unmarshal(result.Data, &report) == nil {
@@ -1542,13 +1581,19 @@ func (a *AgentLoop) finishToolCalls(ctx context.Context, entries []*preparedTool
 			a.Session.SetScratchpad(a.Scratchpad.Render())
 			a.EnsureSystemPrompt()
 		}
+		if _, ok := e.tool.(*tools.MemoryManageTool); ok && result.Error == "" && a.Memory != nil {
+			a.EnsureSystemPrompt()
+		}
+		if _, ok := e.tool.(*tools.SkillManageTool); ok && result.Error == "" && a.Skills != nil {
+			a.EnsureSystemPrompt()
+		}
 
 		display := result.Output
 		if result.Error != "" {
 			display = result.Error
 		}
 		if len(display) > maxDisplayedToolOutput {
-			display = display[:maxDisplayedToolOutput] + "\n… (truncated)"
+			display = formatHeadTailTruncate(display, maxDisplayedToolOutput)
 		}
 		a.emit(LoopEvent{
 			Kind:       EventToolResult,

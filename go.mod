@@ -1,10 +1,9 @@
 module github.com/mevarx/Perrin
 
-// Pinned to go1.26.11: go1.26.8 carries standard-library advisories reachable
-// from this module's HTTP client (GO-2026-6859, -6809, -6617, -6613, -6612,
-// -6611, -6610, -6608, -6607, -6605, -6603), fixed in go1.26.9 through
-// go1.26.11. golang.org/x/net is pinned to v0.60.0 for the HTTP/2 advisories.
-go 1.26.11
+// Pinned to go1.26.12: fixes standard-library HTTP advisories reachable from
+// this module's HTTP client (GO-2026-7052, -7051, -7049, and earlier -6859
+// through -6603). golang.org/x/net is pinned to v0.64.0+ for HTTP/2 advisories.
+go 1.26.12
 
 require (
 	charm.land/bubbles/v2 v2.2.1
@@ -18,9 +17,9 @@ require (
 	github.com/hexops/gotextdiff v1.0.3
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/crypto v0.57.0
-	golang.org/x/mod v0.41.0
-	golang.org/x/sys v0.48.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/mod v0.42.0
+	golang.org/x/sys v0.50.0
 	modernc.org/sqlite v1.56.0
 )
 
@@ -57,9 +56,9 @@ require (
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	github.com/yuin/goldmark v1.7.17 // indirect
 	github.com/yuin/goldmark-emoji v1.0.5 // indirect
-	golang.org/x/net v0.60.0 // indirect
-	golang.org/x/sync v0.23.0 // indirect
-	golang.org/x/text v0.42.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	modernc.org/libc v1.74.4 // indirect
 	modernc.org/mathutil v1.7.1 // indirect

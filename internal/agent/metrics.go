@@ -3,6 +3,7 @@ package agent
 import (
 	"log/slog"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/mevarx/Perrin/internal/provider"
@@ -87,7 +88,15 @@ type turnMetrics struct {
 	lastCompletionEstimate int
 
 	toolCalls   int
+	toolErrors  int
 	toolLatency map[string]time.Duration
+
+	// Self-improvement signals captured passively during a turn.
+	failedTools        map[string]bool
+	recoveredFromError bool
+	verifyRepaired     bool
+	userSteered        bool
+	errorNotes         []string
 
 	autoApproved int
 	approved     int
@@ -108,6 +117,27 @@ type turnMetrics struct {
 	compactions int
 	retries     int64
 	finalized   bool
+}
+
+func (m *turnMetrics) recordToolOutcome(toolName, errText string) {
+	if m == nil || toolName == "" {
+		return
+	}
+	if errText != "" {
+		m.toolErrors++
+		if m.failedTools == nil {
+			m.failedTools = make(map[string]bool)
+		}
+		m.failedTools[toolName] = true
+		if len(m.errorNotes) < 6 {
+			note := formatHeadTailTruncate(strings.Join(strings.Fields(errText), " "), 180)
+			m.errorNotes = append(m.errorNotes, toolName+": "+note)
+		}
+		return
+	}
+	if m.failedTools != nil && m.failedTools[toolName] {
+		m.recoveredFromError = true
+	}
 }
 
 func newTurnMetrics(a *AgentLoop) *turnMetrics {

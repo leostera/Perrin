@@ -72,6 +72,12 @@ func (a *AgentLoop) modelToolAllowed(name string) bool {
 		case "code_search":
 			_, ok := a.ToolRegistry.Get(name).(*tools.CodeSearchTool)
 			return ok
+		case "memory_search":
+			_, ok := a.ToolRegistry.Get(name).(*tools.MemorySearchTool)
+			return ok
+		case "skill_view":
+			_, ok := a.ToolRegistry.Get(name).(*tools.SkillViewTool)
+			return ok
 		default:
 			return false
 		}

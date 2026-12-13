@@ -12,8 +12,10 @@ import (
 	"strings"
 
 	"github.com/mevarx/Perrin/internal/hooks"
+	"github.com/mevarx/Perrin/internal/memory"
 	"github.com/mevarx/Perrin/internal/provider"
 	"github.com/mevarx/Perrin/internal/session"
+	"github.com/mevarx/Perrin/internal/skills"
 	"github.com/mevarx/Perrin/internal/tools"
 )
 
@@ -33,6 +35,12 @@ type CommandContext struct {
 	PlanMode     func(string) CommandResult
 	ReviewWorker func(context.Context, []string)
 	RecoverRun   func([]string) CommandResult
+	Memory       *memory.Store
+	Skills       *skills.Store
+	MemoryCmd    func(string) CommandResult
+	SkillsCmd    func(string) CommandResult
+	LearnCmd     func(context.Context, string) CommandResult
+	CuratorCmd   func(string) CommandResult
 
 	// Ctx is the caller's context, installed by HandleCommand before the
 	// handler runs. Handlers that are invoked directly (tests, the palette)
@@ -201,6 +209,51 @@ func init() {
 			Description: "Show current model, or switch model",
 			Usage:       "/model [name]",
 			Handle:      handleModel,
+		},
+		{
+			Name:        "/memory",
+			Aliases:     []string{"/mem"},
+			Description: "Inspect, search, remember, pin, lock, or forget persistent memories",
+			Usage:       "/memory [list|core|search Q|remember TEXT|forget ID|pin ID|lock ID|episodes]",
+			Handle: func(c CommandContext, arg string) CommandResult {
+				if c.MemoryCmd == nil {
+					return CommandResult{Handled: true, Error: errors.New("persistent memory requires a running Perrin session")}
+				}
+				return c.MemoryCmd(arg)
+			},
+		},
+		{
+			Name:        "/skills",
+			Description: "List, view, pin, lock, archive, or restore reusable procedural skills",
+			Usage:       "/skills [list|show NAME|pin NAME|lock NAME|archive NAME|restore NAME]",
+			Handle: func(c CommandContext, arg string) CommandResult {
+				if c.SkillsCmd == nil {
+					return CommandResult{Handled: true, Error: errors.New("skills require a running Perrin session")}
+				}
+				return c.SkillsCmd(arg)
+			},
+		},
+		{
+			Name:        "/learn",
+			Description: "Distill lessons from this session into persistent memory or reusable skills",
+			Usage:       "/learn [focus]",
+			Handle: func(c CommandContext, arg string) CommandResult {
+				if c.LearnCmd == nil {
+					return CommandResult{Handled: true, Error: errors.New("/learn requires a running Perrin session")}
+				}
+				return c.LearnCmd(c.Context(), arg)
+			},
+		},
+		{
+			Name:        "/curator",
+			Description: "Inspect skill curator status, run maintenance, view audit ledger, or rollback",
+			Usage:       "/curator [status|run [--dry-run]|pause|resume|adopt NAME|ledger|rollback ID]",
+			Handle: func(c CommandContext, arg string) CommandResult {
+				if c.CuratorCmd == nil {
+					return CommandResult{Handled: true, Error: errors.New("/curator requires a running Perrin session")}
+				}
+				return c.CuratorCmd(arg)
+			},
 		},
 		{
 			Name:        "/exit",
@@ -384,9 +437,26 @@ func handleStats(cmdCtx CommandContext, _ string) CommandResult {
 	if cmdCtx.Registry != nil {
 		cmdCtx.ContextManager.ResolveBudget(cmdCtx.Registry, cmdCtx.Session.Model())
 	}
+	out := cmdCtx.ContextManager.FormatContextStats(cmdCtx.Session.History())
+	var extra []string
+	if cmdCtx.Memory != nil {
+		if st, err := cmdCtx.Memory.Stats(cmdCtx.WorkspaceRoot); err == nil {
+			extra = append(extra, fmt.Sprintf("Memory: %d user, %d workspace, %d learning (%d pinned, %d episodes)",
+				st.UserMemories, st.WorkspaceMemories, st.LearningMemories, st.PinnedMemories, st.Episodes))
+		}
+	}
+	if cmdCtx.Skills != nil {
+		if st, err := cmdCtx.Skills.CuratorStatus(); err == nil {
+			extra = append(extra, fmt.Sprintf("Skills: %d managed (%d active, %d stale, %d archived), %d unmanaged",
+				st.ManagedTotal, st.Active, st.Stale, st.Archived, st.Unmanaged))
+		}
+	}
+	if len(extra) > 0 {
+		out += "\n" + strings.Join(extra, "\n")
+	}
 	return CommandResult{
 		Handled: true,
-		Output:  cmdCtx.ContextManager.FormatContextStats(cmdCtx.Session.History()),
+		Output:  out,
 	}
 }
 

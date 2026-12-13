@@ -50,6 +50,14 @@ func LogDir() string {
 	return filepath.Join(DataDir(), "logs")
 }
 
+func MemoryDir() string {
+	return filepath.Join(DataDir(), "memory")
+}
+
+func SkillsDir() string {
+	return filepath.Join(DataDir(), "skills")
+}
+
 func LogFilePath() string {
 	return filepath.Join(LogDir(), "perrin.log")
 }
@@ -65,7 +73,7 @@ func CopilotTokenPath() string {
 
 // EnsureDirs creates the app's config and data directories, owner-only.
 func EnsureDirs() error {
-	for _, dir := range []string{ConfigDir(), DataDir(), SessionDir(), LogDir()} {
+	for _, dir := range []string{ConfigDir(), DataDir(), SessionDir(), LogDir(), MemoryDir(), SkillsDir()} {
 		if err := ensurePrivateDir(dir); err != nil {
 			return err
 		}

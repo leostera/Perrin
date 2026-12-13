@@ -187,7 +187,7 @@ func (m *Model) syncSlashCompletion() {
 
 func (m *Model) supportsSlashArgs(cmd string) bool {
 	switch cmd {
-	case "/provider", "/theme", "/orchestrate", "/orch":
+	case "/provider", "/theme", "/orchestrate", "/orch", "/memory", "/mem", "/skills", "/curator":
 		return true
 	case "/model":
 		return m.providerConfigured
@@ -297,6 +297,40 @@ func (m *Model) filterSlashArgs(cmd, query string) []slashCandidate {
 			{insert: "on", label: "on", desc: "Enable multi-provider orchestration"},
 			{insert: "off", label: "off", desc: "Disable orchestration and run single-agent"},
 			{insert: "status", label: "status", desc: "Show current orchestrator & subagent config"},
+		}
+	case "/memory", "/mem":
+		pool = []slashCandidate{
+			{insert: "list", label: "list", desc: "List persistent memories for this workspace and user"},
+			{insert: "core", label: "core", desc: "Show core memory snapshot injected into the prompt"},
+			{insert: "search", label: "search", desc: "Full-text search memories"},
+			{insert: "remember", label: "remember", desc: "Save a durable memory"},
+			{insert: "forget", label: "forget", desc: "Delete a memory entry by ID"},
+			{insert: "pin", label: "pin", desc: "Pin a memory entry"},
+			{insert: "unpin", label: "unpin", desc: "Unpin a memory entry"},
+			{insert: "lock", label: "lock", desc: "Lock a memory so the agent cannot modify it"},
+			{insert: "unlock", label: "unlock", desc: "Unlock a memory entry"},
+			{insert: "episodes", label: "episodes", desc: "Show recent harness self-improvement episodes"},
+		}
+	case "/skills":
+		pool = []slashCandidate{
+			{insert: "list", label: "list", desc: "List active reusable skills"},
+			{insert: "show", label: "show", desc: "Show a skill's full SKILL.md instructions"},
+			{insert: "pin", label: "pin", desc: "Pin a skill against archival/deletion"},
+			{insert: "unpin", label: "unpin", desc: "Unpin a skill"},
+			{insert: "lock", label: "lock", desc: "Freeze a skill against agent edits"},
+			{insert: "unlock", label: "unlock", desc: "Unlock a skill"},
+			{insert: "archive", label: "archive", desc: "Archive a skill into .archive/"},
+			{insert: "restore", label: "restore", desc: "Restore an archived skill"},
+		}
+	case "/curator":
+		pool = []slashCandidate{
+			{insert: "status", label: "status", desc: "Show managed/unmanaged skill counts and LRU"},
+			{insert: "run", label: "run", desc: "Run deterministic skill lifecycle pruning now"},
+			{insert: "pause", label: "pause", desc: "Pause automatic curator runs"},
+			{insert: "resume", label: "resume", desc: "Resume automatic curator runs"},
+			{insert: "adopt", label: "adopt", desc: "Adopt an unmanaged skill into curator lifecycle"},
+			{insert: "ledger", label: "ledger", desc: "Show recent skill mutation audit entries"},
+			{insert: "rollback", label: "rollback", desc: "Undo a single skill mutation by ledger ID"},
 		}
 	default:
 		return nil
