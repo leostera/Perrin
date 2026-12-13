@@ -84,6 +84,9 @@ func (a *AgentLoop) autoCompactNow(ctx context.Context, force bool, budget *turn
 	a.installCompactHooks(cm)
 	ctx = withCompactTrigger(ctx, "auto")
 
+	// Preserve durable discoveries in persistent memory before earlier turns are summarized away.
+	a.flushMemoryBeforeCompaction(ctx, history)
+
 	outcome := cm.AutoCompactHistory(ctx, p, a.resolveModel(), history)
 	if errors.Is(outcome.SummaryErr, ErrCompactBlockedByHook) {
 		reason := strings.TrimPrefix(outcome.SummaryErr.Error(), ErrCompactBlockedByHook.Error()+": ")

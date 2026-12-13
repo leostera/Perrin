@@ -23,6 +23,9 @@ type Config struct {
 	Session     SessionConfig     `toml:"session"`
 	Tools       ToolsConfig       `toml:"tools"`
 	Context     ContextConfig     `toml:"context"`
+	Memory      MemoryConfig      `toml:"memory"`
+	Skills      SkillsConfig      `toml:"skills"`
+	SelfImprove SelfImproveConfig `toml:"self_improve"`
 	TUI         TUIConfig         `toml:"tui"`
 	MCP         MCPConfig         `toml:"mcp"`
 	// Hooks configures the hook engine: [[hooks.PreToolUse]] etc. with
@@ -77,6 +80,75 @@ type ContextConfig struct {
 	// not affect manual /compact, which stays at two turns.
 	KeepRecentTokens int `toml:"keep_recent_tokens"`
 }
+
+// MemoryConfig configures cross-session persistent memory (USER.md, per-workspace
+// MEMORY.md, and the SQLite FTS5 long-term memory store).
+type MemoryConfig struct {
+	// Enabled activates persistent memory storage and memory tools. On by default.
+	Enabled bool `toml:"enabled"`
+	// InjectInPrompt renders bounded core memory (user profile + workspace facts)
+	// into the system prompt prefix. On by default.
+	InjectInPrompt bool `toml:"inject_in_prompt"`
+	// MaxUserChars bounds the rendered global user memory block in the prompt.
+	MaxUserChars int `toml:"max_user_chars"`
+	// MaxWorkspaceChars bounds the rendered workspace memory block in the prompt.
+	MaxWorkspaceChars int `toml:"max_workspace_chars"`
+	// RequireApproval requires user confirmation before memory_manage mutations.
+	// Off by default because memory writes only touch Perrin's private store and
+	// are redacted and reversible.
+	RequireApproval bool `toml:"require_approval"`
+	// FlushBeforeCompact enables pre-compaction memory preservation hints so
+	// durable learnings survive context summarization.
+	FlushBeforeCompact bool `toml:"flush_before_compact"`
+}
+
+// SkillsConfig configures reusable procedural skills (SKILL.md), usage telemetry,
+// audit ledger, and the deterministic Curator lifecycle.
+type SkillsConfig struct {
+	// Enabled activates skill discovery, progressive disclosure, and skill tools.
+	Enabled bool `toml:"enabled"`
+	// MaxIndexChars bounds the active skill catalog injected into the system prompt.
+	MaxIndexChars int `toml:"max_index_chars"`
+	// RequireApproval requires user confirmation before skill_manage mutations.
+	RequireApproval bool `toml:"require_approval"`
+	// CuratorEnabled runs deterministic inactivity pruning (active -> stale -> archived)
+	// on agent-created skills without invoking an LLM.
+	CuratorEnabled bool `toml:"curator_enabled"`
+	// CuratorIntervalHours controls how frequently automatic curator checks run.
+	CuratorIntervalHours int `toml:"curator_interval_hours"`
+	// StaleAfterDays marks unused agent-created skills stale after this many days.
+	StaleAfterDays int `toml:"stale_after_days"`
+	// ArchiveAfterDays moves unused agent-created skills to .archive/ after this many days.
+	ArchiveAfterDays int `toml:"archive_after_days"`
+}
+
+// SelfImproveConfig configures Perrin's self-improving reflection loop.
+type SelfImproveConfig struct {
+	// Mode selects reflection behavior: "off", "nudge" (emit a reminder / let
+	// user run /learn), or "auto" (run a bounded, memory/skill-only reflection
+	// pass after complex or error-recovery turns). Default is "auto".
+	Mode string `toml:"mode"`
+	// MinToolCalls triggers post-turn reflection once a turn runs at least this
+	// many tool calls. Default 5.
+	MinToolCalls int `toml:"min_tool_calls"`
+	// NudgeIntervalTurns triggers periodic reflection every N completed turns.
+	// Default 10.
+	NudgeIntervalTurns int `toml:"nudge_interval_turns"`
+	// MaxReflectionSteps bounds tool iterations inside an isolated reflection pass.
+	// Default 3.
+	MaxReflectionSteps int `toml:"max_reflection_steps"`
+	// AuxProvider optionally routes reflection passes to a separate provider.
+	AuxProvider string `toml:"aux_provider,omitempty"`
+	// AuxModel optionally routes reflection passes to a separate model.
+	AuxModel string `toml:"aux_model,omitempty"`
+}
+
+// Self-improvement modes.
+const (
+	SelfImproveOff   = "off"
+	SelfImproveNudge = "nudge"
+	SelfImproveAuto  = "auto"
+)
 
 // ProviderConfig specifies provider settings.
 type ProviderConfig struct {
@@ -371,6 +443,29 @@ func DefaultConfig() Config {
 			// agent package without a cycle, so the value is repeated here.
 			KeepRecentTokens: 20000,
 		},
+		Memory: MemoryConfig{
+			Enabled:            true,
+			InjectInPrompt:     true,
+			MaxUserChars:       2500,
+			MaxWorkspaceChars:  4000,
+			RequireApproval:    false,
+			FlushBeforeCompact: true,
+		},
+		Skills: SkillsConfig{
+			Enabled:              true,
+			MaxIndexChars:        3000,
+			RequireApproval:      false,
+			CuratorEnabled:       true,
+			CuratorIntervalHours: 168,
+			StaleAfterDays:       14,
+			ArchiveAfterDays:     30,
+		},
+		SelfImprove: SelfImproveConfig{
+			Mode:               SelfImproveAuto,
+			MinToolCalls:       5,
+			NudgeIntervalTurns: 10,
+			MaxReflectionSteps: 3,
+		},
 		TUI: TUIConfig{
 			Motion: TUIMotionAuto,
 			// Render-on-arrival behavior: streamed
@@ -595,6 +690,9 @@ func decodeConfig(data []byte, cfg *Config, path string) error {
 	if err := normalizePermissionMode(cfg); err != nil {
 		return fmt.Errorf("config file %s: %w", path, err)
 	}
+	if err := normalizeSelfImprove(cfg); err != nil {
+		return fmt.Errorf("config file %s: %w", path, err)
+	}
 	if cfg.Tools.VerifyOnCompletion && strings.TrimSpace(cfg.Tools.VerifyCommand) == "" {
 		return fmt.Errorf("config file %s: tools.verify_on_completion requires tools.verify_command", path)
 	}
@@ -638,6 +736,30 @@ func normalizePermissionMode(cfg *Config) error {
 		cfg.Permissions.Mode = mode
 	default:
 		return fmt.Errorf("permissions.mode %q is not valid (want normal or yolo)", cfg.Permissions.Mode)
+	}
+	return nil
+}
+
+func normalizeSelfImprove(cfg *Config) error {
+	mode := strings.ToLower(strings.TrimSpace(cfg.SelfImprove.Mode))
+	switch mode {
+	case "", SelfImproveAuto:
+		cfg.SelfImprove.Mode = SelfImproveAuto
+	case SelfImproveNudge:
+		cfg.SelfImprove.Mode = SelfImproveNudge
+	case SelfImproveOff:
+		cfg.SelfImprove.Mode = SelfImproveOff
+	default:
+		return fmt.Errorf("self_improve.mode %q is not valid (want off, nudge, or auto)", cfg.SelfImprove.Mode)
+	}
+	if cfg.Memory.MaxUserChars < 0 || cfg.Memory.MaxWorkspaceChars < 0 {
+		return fmt.Errorf("memory char limits must be non-negative")
+	}
+	if cfg.Skills.MaxIndexChars < 0 || cfg.Skills.StaleAfterDays < 0 || cfg.Skills.ArchiveAfterDays < 0 || cfg.Skills.CuratorIntervalHours < 0 {
+		return fmt.Errorf("skills limits and curator intervals must be non-negative")
+	}
+	if cfg.SelfImprove.MinToolCalls < 0 || cfg.SelfImprove.NudgeIntervalTurns < 0 || cfg.SelfImprove.MaxReflectionSteps < 0 {
+		return fmt.Errorf("self_improve limits must be non-negative")
 	}
 	return nil
 }

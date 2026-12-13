@@ -13,8 +13,10 @@ import (
 
 	"github.com/mevarx/Perrin/internal/agent"
 	"github.com/mevarx/Perrin/internal/hooks"
+	"github.com/mevarx/Perrin/internal/memory"
 	"github.com/mevarx/Perrin/internal/provider"
 	"github.com/mevarx/Perrin/internal/pubsub"
+	"github.com/mevarx/Perrin/internal/skills"
 	"github.com/mevarx/Perrin/internal/tools"
 )
 
@@ -26,6 +28,16 @@ type ThemeSettings struct {
 	Transparent bool
 	// ConfigPath is the explicit --config path (empty uses default config.toml).
 	ConfigPath string
+}
+
+// HarnessSettings bundles persistent memory, reusable skills, and self-improvement
+// configuration shared between main and the TUI's AgentLoop.
+type HarnessSettings struct {
+	Memory                *memory.Store
+	Skills                *skills.Store
+	SelfImprove           agent.SelfImproveSettings
+	MemoryRequireApproval bool
+	SkillsRequireApproval bool
 }
 
 // SidebarInfo feeds the sidebar's session/MCP sections and startup provider state.
@@ -64,6 +76,7 @@ func Run(
 	workers agent.WorkerSettings,
 	orchestration agent.OrchestrationConfig,
 	promptProfile agent.PromptProfile,
+	harness HarnessSettings,
 ) error {
 	// Resolve the theme before any model exists: the style bag is global, so
 	// doing it here means the very first frame is already painted correctly.
@@ -84,6 +97,9 @@ func Run(
 	engine.ContextManager.KeepRecentTokens = keepRecentTokens
 	engine.Plan = plan
 	engine.Scratchpad = scratchpad
+	engine.Memory = harness.Memory
+	engine.Skills = harness.Skills
+	engine.SelfImprove = harness.SelfImprove
 	engine.VerifyCommand = verifyCommand
 	engine.VerifyOnCompletion = verifyOnCompletion
 	engine.VerifyTimeout = verifyTimeout
@@ -93,7 +109,9 @@ func Run(
 	engine.Hooks = hookRunner
 	engine.WorkerSettings = workers
 	engine.RegisterGoSemanticTools()
+	engine.RegisterMemoryAndSkillTools(harness.MemoryRequireApproval, harness.SkillsRequireApproval)
 	engine.SetOrchestration(orchestration)
+	_, _ = engine.RunCuratorMaintenance()
 
 	// /commit reuses tool-approval modal so user sees the prompt.
 	engine.AskApproval = func(prompt string) bool {

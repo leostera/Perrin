@@ -42,6 +42,9 @@ func (a *AgentLoop) verifyCompletion(ctx context.Context, m *turnMetrics) (repai
 	}
 	switch evidence.Status {
 	case VerifyPassed, VerifyPassedAfterRetry:
+		if m.completion.repairOffered {
+			m.verifyRepaired = true
+		}
 		return false, nil
 	case VerifyFailed:
 		if !m.completion.repairOffered && evidence.ExitCode != nil && *evidence.ExitCode > 0 &&
