@@ -35,7 +35,7 @@ npm install -g perrin-cli
 npx perrin-cli
 bunx perrin-cli
 
-# Go toolchain (Go 1.26.11+)
+# Go toolchain (Go 1.26.12+)
 go install github.com/mevarx/Perrin/cmd/perrin@latest
 
 # From source

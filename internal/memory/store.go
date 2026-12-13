@@ -94,14 +94,14 @@ type UpdateInput struct {
 
 // ListFilter narrows List queries.
 type ListFilter struct {
-	Scope          string
-	Workspace      string
-	IncludeUser    bool
-	Kind           string
-	Tag            string
-	PinnedOnly     bool
-	Limit          int
-	AllWorkspaces  bool
+	Scope         string
+	Workspace     string
+	IncludeUser   bool
+	Kind          string
+	Tag           string
+	PinnedOnly    bool
+	Limit         int
+	AllWorkspaces bool
 }
 
 // SearchOptions controls full-text memory retrieval.
