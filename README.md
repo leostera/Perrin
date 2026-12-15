@@ -233,6 +233,7 @@ Project context is loaded from `AGENTS.md`, `.perrin/AGENTS.md`, or `docs/AGENTS
 - [Themes](docs/themes.md) — 8 built-in themes, 56-token palette, user JSON themes, `Ctrl+E` editor
 - [Security](docs/SECURITY.md) — threat model, path confinement, secret redaction, dependency posture
 - [Harness Benchmarks](docs/harness-benchmarks.md) — offline eval suite (`make eval`) and [live benchmarks](benchmarks/live/README.md)
+- [Release Notes (v0.9.4)](docs/releases/v0.9.4.md) — latest release highlights and changelog ([all changes](CHANGES.md))
 
 ---
 

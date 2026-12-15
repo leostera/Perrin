@@ -266,6 +266,40 @@ variables (`PATH`, `HOME`, `USERPROFILE`, `SystemRoot`, `TEMP`, `COMSPEC`,
 
 The per-model budget override is `[tools] max_context_tokens` (above).
 
+## `[memory]`
+
+| Key | Type | Default | Added | Meaning |
+| :-- | :-- | :-- | :-- | :-- |
+| `enabled` | bool | `true` | v0.9.4 | Activate persistent SQLite + FTS5 memory storage and the `memory_search` / `memory_manage` tools. |
+| `inject_in_prompt` | bool | `true` | v0.9.4 | Render bounded core memory (`USER.md` + per-workspace `MEMORY.md`) into the cache-stable system prompt prefix. |
+| `max_user_chars` | int | `2500` | v0.9.4 | Maximum characters for the global user memory block in the prompt. |
+| `max_workspace_chars` | int | `4000` | v0.9.4 | Maximum characters for the workspace memory block in the prompt. |
+| `require_approval` | bool | `false` | v0.9.4 | Require interactive approval before `memory_manage` mutations. Off by default because writes only touch Perrin's private store and are redacted and reversible. |
+| `flush_before_compact` | bool | `true` | v0.9.4 | Enable pre-compaction memory preservation hints so durable learnings survive context summarization. |
+
+## `[skills]`
+
+| Key | Type | Default | Added | Meaning |
+| :-- | :-- | :-- | :-- | :-- |
+| `enabled` | bool | `true` | v0.9.4 | Activate `SKILL.md` skill discovery, progressive disclosure, and `skill_view` / `skill_manage` tools. |
+| `max_index_chars` | int | `3000` | v0.9.4 | Maximum characters for the active skill index injected into the system prompt. |
+| `require_approval` | bool | `false` | v0.9.4 | Require interactive approval before `skill_manage` mutations. |
+| `curator_enabled` | bool | `true` | v0.9.4 | Run deterministic inactivity pruning (`active` → `stale` → `archived`) on agent-created skills without invoking an LLM. |
+| `curator_interval_hours` | int | `168` | v0.9.4 | How frequently automatic curator checks run (hours). |
+| `stale_after_days` | int | `14` | v0.9.4 | Mark unused agent-created skills stale after this many days. |
+| `archive_after_days` | int | `30` | v0.9.4 | Move unused agent-created skills to `.archive/` after this many days. |
+
+## `[self_improve]`
+
+| Key | Type | Default | Added | Meaning |
+| :-- | :-- | :-- | :-- | :-- |
+| `mode` | string | `"auto"` | v0.9.4 | Reflection mode: `"off"`, `"nudge"` (emit a reminder / let the user run `/learn`), or `"auto"` (run a bounded, memory/skill-only reflection pass after complex or error-recovery turns). |
+| `min_tool_calls` | int | `5` | v0.9.4 | Trigger post-turn reflection once a turn runs at least this many tool calls. |
+| `nudge_interval_turns` | int | `10` | v0.9.4 | Trigger periodic reflection every N completed turns. |
+| `max_reflection_steps` | int | `3` | v0.9.4 | Maximum tool iterations inside an isolated reflection pass. |
+| `aux_provider` | string | `""` | v0.9.4 | Optional separate provider for reflection passes. |
+| `aux_model` | string | `""` | v0.9.4 | Optional separate model for reflection passes. |
+
 ## `[tui]`
 
 | Key | Type | Default | Added | Meaning |
@@ -343,11 +377,19 @@ the in-app picker (`Ctrl+T`).
 | `--tui` | bool | `true` | v0.7.5 | Rich TUI; `--tui=false` selects the plain terminal REPL. `--headless` wins over it. |
 | `--new` | bool | `false` | v0.7.5 | Start a new session instead of auto-resuming. |
 | `--session` | string | `""` | v0.7.5 | Resume a specific session by ID (wins over workspace scoping; creates it if missing). |
+| `--orchestrate` | bool | `false` | v0.9.0 | Enable multi-provider orchestration at startup. |
+| `--prompt-profile` | string | `general` | v0.9.4 | Primary agent prompt profile (`general` or `lean`). |
+| `--self-improve` | string | `""` | v0.9.4 | Override `[self_improve] mode` for this run (`off`, `nudge`, or `auto`). |
 | `--headless` | bool | `false` | v0.7.5 | Drive the agent over a JSONL protocol on stdin/stdout; no TUI, no prompts. |
-| `--headless-budget-hints` | bool | `false` | — | Show the primary model elapsed time, configured limits, and estimated context headroom. |
-| `--headless-structured-blockers` | bool | `false` | — | Let the model report an external prerequisite in a structured `blocked` turn result. |
-| `--headless-max-requests` | int | `0` | — | Cap logical provider requests per headless turn. The limit includes automatic compaction and context-overflow retries. |
-| `--headless-final-reserve` | string | `fixed` | — | Use `adaptive` with a headless turn timeout to estimate final-response time from observed latency and throughput. |
+| `--headless-turn-timeout` | duration | `0` | v0.9.3 | Wall-clock budget for each headless turn (`0` disables). |
+| `--headless-budget-hints` | bool | `false` | v0.9.4 | Show the primary model elapsed time, configured limits, and estimated context headroom. |
+| `--headless-structured-blockers` | bool | `false` | v0.9.4 | Let the model report an external prerequisite in a structured `blocked` turn result. |
+| `--headless-max-requests` | int | `0` | v0.9.4 | Cap logical provider requests per headless turn. The limit includes automatic compaction and context-overflow retries. |
+| `--headless-final-reserve` | string | `fixed` | v0.9.4 | Use `adaptive` with a headless turn timeout to estimate final-response time from observed latency and throughput. |
+| `--headless-edit` | bool | `false` | v0.9.3 | Focus a headless session on file tools and direct edits. |
+| `--headless-context-file` | list of strings | `[]` | v0.9.3 | Workspace file to read before each headless turn (repeatable). |
+| `--headless-require-edit` | list of strings | `[]` | v0.9.3 | Workspace file that must change before a focused edit turn completes (repeatable). |
+| `--headless-require-go-call` | list of strings | `[]` | v0.9.3 | Require an edited Go function to make a named call (`path.go:caller:callee`, repeatable). |
 | `--policy` | string | `""` | v0.7.5 | Path to an approval-policy JSON file for headless mode: `{"auto_approve":[…],"deny":[…]}`. Additive v0.8.0 fields: `"auto_approve_session": true` (never prompt; default off keeps deny-by-default) and `"dangerous_tools": […]`. Without a policy, every approval-gated call is denied. |
 | `--yolo` | bool | `false` | v0.8.0 | Yolo permission mode for this run (TUI, plain and headless alike): skip prompts for non-dangerous calls; dangerous calls are refused. The deny-list still applies. Overrides `[permissions] mode`. |
 | `--verbose`, `-v` | bool | `false` | v0.7.5 | Debug logging; also mirrors logs to stderr (persistent flag). |
@@ -365,6 +407,9 @@ the in-app picker (`Ctrl+T`).
 | `perrin provider add <name>` | `--base-url`, `--api-key-env`, `--model` (strings) | Add a custom OpenAI-compatible endpoint (writes `[provider.custom.<name>]`). |
 | `perrin provider list` / `perrin provider remove <name>` | — | List or remove custom endpoints. |
 | `perrin auth copilot` | `--client-id` (string, required); `--timeout` (duration, default `10m`) | GitHub Copilot OAuth device flow; saves the token file. |
+| `perrin memory` | `list`, `core`, `search <query>`, `add <content>`, `forget <id>`, `pin <id>`, `unpin <id>`, `lock <id>`, `unlock <id>`, `episodes` | Inspect and manage persistent memory and harness episodes. |
+| `perrin skills` | `list`, `show <name>`, `pin <name>`, `unpin <name>`, `lock <name>`, `unlock <name>`, `archive <name>`, `restore <name>` | View and manage reusable procedural skills (`SKILL.md`). |
+| `perrin curator` | `status`, `run`, `pause`, `resume`, `adopt <skill>`, `ledger`, `rollback <entry-id>` | Run deterministic skill curation, view the audit ledger, or rollback mutations. |
 
 ## Environment variables
 
@@ -466,6 +511,31 @@ env_scrub = ["MY_GATEWAY_KEY", "TEAM_*_CREDENTIALS"]
 [context]
 auto_compact = true
 keep_recent_tokens = 20000           # verbatim tail kept by auto-compaction
+
+[memory]
+enabled = true
+inject_in_prompt = true
+max_user_chars = 2500
+max_workspace_chars = 4000
+require_approval = false
+flush_before_compact = true
+
+[skills]
+enabled = true
+max_index_chars = 3000
+require_approval = false
+curator_enabled = true
+curator_interval_hours = 168
+stale_after_days = 14
+archive_after_days = 30
+
+[self_improve]
+mode = "auto"                        # off | nudge | auto
+min_tool_calls = 5
+nudge_interval_turns = 10
+max_reflection_steps = 3
+# aux_provider = "gemini"
+# aux_model = "gemini-3.5-flash"
 
 [tui]
 motion = "auto"                      # auto | reduced | off

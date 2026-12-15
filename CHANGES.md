@@ -1,5 +1,16 @@
 # Perrin Changelog
 
+### v0.9.4 — 2026-12-15
+
+Adds **self-improving harness memory and procedural skills**, **opt-in read-only planning mode**, **headless turn budgets and provider reasoning effort**, **completion verification with structured blockers**, **a lean prompt profile with paired live benchmarks**, and **OpenAI SSE `extra_content` preservation**. Full notes: `docs/releases/v0.9.4.md`.
+
+- **Self-Improving Harness, Persistent Memory & Skills Curator** — SQLite + FTS5 cross-session memory (`USER.md` / `MEMORY.md` prompt mirrors, pre-compaction flush, secret redaction, pin/lock, transcript search), `SKILL.md` procedural skills with deterministic inactivity pruning (`active → stale → archived`) and rollback ledger, bounded post-turn reflection (`--self-improve off|nudge|auto`, `/learn`), and `perrin memory|skills|curator` CLI + `/memory`, `/skills`, `/learn`, `/curator` slash commands.
+- **Read-Only Planning Mode** — `/plan [goal|status|apply|off]` to draft and refine a read-only plan before applying edits under normal approvals across TUI, plain REPL, and headless JSONL.
+- **Headless Turn Budgets & Reasoning Effort** — `--headless-budget-hints`, `--headless-max-requests`, `--headless-final-reserve` (`fixed` | `adaptive`), explicit incomplete-turn reporting, and provider reasoning effort mapping.
+- **Completion Verification & Structured Blockers** — `[tools] verify_on_completion` to run `verify_command` on completion, plus `--headless-structured-blockers` and the `report_blocker` tool.
+- **Lean Prompt Profile & Paired Benchmarks** — `--prompt-profile lean` (`general` default) and paired live benchmark harness (`benchmarks/live/held-out.json`, `benchmarks/live/test_run.py`).
+- **Provider & Supply-Chain Hygiene** — preserved `extra_content` across OpenAI SSE tool-call streaming, added `npm` package config for `perrin-cli`, and bumped to Go 1.26.12 / `golang.org/x/net v0.64.0`.
+
 ### v0.9.0 — 2026-12-03
 
 Renamed and repositioned **Perrin** (`github.com/mevarx/Perrin`, `perrin` CLI) as an **AI agent harness built around Go**, with instant non-blocking startup, interactive mid-session provider setup/switching, live `/` command autocomplete, and heterogeneous multi-provider subagent orchestration. Full notes: `docs/releases/v0.9.0.md`.
