@@ -1,5 +1,15 @@
 # Perrin Changelog
 
+### v0.9.5 — 2026-12-16
+
+[Perrin Midnight release notes](docs/releases/v0.9.5.md)
+
+- **Workspace:** Full-width chat by default. `Ctrl+B` toggles Git changes, tasks, workers and context on terminals at least 120×30. The composer grows to eight visible rows.
+- **Transcript:** Group consecutive successful exploration results, keep errors and diffs separate, restore Markdown list markers and show how to return to the latest output.
+- **Review:** Show approval scope and risk, describe command palette actions and put worker results above action history.
+- **Themes:** Default to `perrin-midnight` for fresh configurations, dark-mode overrides and custom themes without an explicit base. Existing `oled-mono` selections remain available.
+- **Fixes:** Keep expanded messages in view, show the correct branch in new repositories and limit Git changes to the current workspace.
+
 ### v0.9.4 — 2026-12-15
 
 Adds **self-improving harness memory and procedural skills**, **opt-in read-only planning mode**, **headless turn budgets and provider reasoning effort**, **completion verification with structured blockers**, **a lean prompt profile with paired live benchmarks**, and **OpenAI SSE `extra_content` preservation**. Full notes: `docs/releases/v0.9.4.md`.

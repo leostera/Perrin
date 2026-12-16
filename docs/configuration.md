@@ -59,7 +59,7 @@ defaults and create it when they save.
 4. Validate `[tui] motion` (`auto`, `reduced` or `off`; empty means `auto`;
    anything else is an error).
 5. Validate `[tui] active_theme` (letters, digits, `-`, `_`, `.`; at most 64
-   characters; empty means the default `oled-mono`). Whether the name
+   characters; empty means the default `perrin-midnight`). Whether the name
    actually resolves is checked at startup, where an unknown theme logs a
    warning and falls back to the default — see [themes.md](themes.md).
 6. Validate `[permissions] mode` (`normal` or `yolo`, case-insensitive; empty
@@ -306,7 +306,7 @@ The per-model budget override is `[tools] max_context_tokens` (above).
 | :-- | :-- | :-- | :-- | :-- |
 | `motion` | string | `"auto"` | v0.7.5 | `auto` follows the terminal's reduced-motion signal (`PERRIN_REDUCED_MOTION` / `REDUCED_MOTION`); `reduced` stops decorative motion; `off` is the strictest. Functional indicators (spinner glyph, elapsed time) degrade to static instead of disappearing. |
 | `smooth_streaming` | bool | `false` | v0.7.5 (default flipped to `false`) | Opt-in pacing of streamed text and tool-argument previews into the transcript. The default renders on arrival; set `true` to pace bursts. Pacing also requires full motion. |
-| `active_theme` | string | `"oled-mono"` | v0.8.0 (default v0.8.4) | Built-in or user theme name; case-insensitive. Deprecated aliases (`perrin-dark`, `perrin`, `charm`) resolve to `oled-mono`. Validated at load; an unknown name logs a warning at startup and falls back to the default. `PERRIN_THEME=light|dark` overrides it. See [themes.md](themes.md). |
+| `active_theme` | string | `"perrin-midnight"` | v0.8.0 | Built-in or user theme name; case-insensitive. Deprecated aliases (`perrin-dark`, `perrin`, `charm`) resolve to `perrin-midnight`. Validated at load; an unknown name logs a warning at startup and falls back to the default. `PERRIN_THEME=light|dark` overrides it. See [themes.md](themes.md). |
 | `transparent` | bool | `false` | v0.8.0 | Skip painting the app background so the terminal's own background shows through. |
 
 ## `[hooks]`
@@ -415,7 +415,7 @@ the in-app picker (`Ctrl+T`).
 
 | Variable | Effect |
 | :-- | :-- |
-| `PERRIN_THEME` | `light` selects the `rose-pine-dawn` theme, `dark` selects `oled-mono`, overriding `[tui] active_theme`. Any other value is ignored. Light mode is a theme — the UI never queries the terminal's background. |
+| `PERRIN_THEME` | `light` selects the `rose-pine-dawn` theme, `dark` selects `perrin-midnight`, overriding `[tui] active_theme`. Any other value is ignored. Light mode is a theme — the UI never queries the terminal's background. |
 | `PERRIN_REDUCED_MOTION`, `REDUCED_MOTION` | Any value except empty/`0`/`false`/`no`/`off` asks `motion = "auto"` to resolve to reduced. |
 | `NO_COLOR` | Any non-empty value disables colour; it wins over `CLICOLOR_FORCE`. |
 | `CLICOLOR_FORCE` | Any value except empty/`0` forces colour even on a pipe. |
@@ -540,7 +540,7 @@ max_reflection_steps = 3
 [tui]
 motion = "auto"                      # auto | reduced | off
 smooth_streaming = false             # true opts into paced reveal
-active_theme = "oled-mono"           # built-in or user theme; see themes.md
+active_theme = "perrin-midnight"    # built-in or user theme; see themes.md
 transparent = false                  # true: terminal background shows through (v0.8.0)
 
 # Hook engine (v0.8.0) — full contract in hooks.md

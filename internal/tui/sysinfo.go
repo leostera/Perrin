@@ -3,10 +3,12 @@ package tui
 import (
 	"context"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/mevarx/Perrin/internal/safetext"
 )
 
 type systemStatus struct {
@@ -23,6 +25,8 @@ type systemStatus struct {
 	gitStaged    int
 	gitModified  int
 	gitUntracked int
+	gitChanges   []string
+	gitTotal     int
 	hasGit       bool
 }
 
@@ -50,57 +54,66 @@ func collectSystemStatus(workspaceRoot string) systemStatus {
 		st.batCharging = charging
 		st.hasBattery = true
 	}
-	if branch, staged, modified, untracked, ok := readGitStatus(workspaceRoot); ok {
-		st.gitBranch = branch
-		st.gitStaged = staged
-		st.gitModified = modified
-		st.gitUntracked = untracked
-		st.hasGit = true
-	}
+	st.readGitStatus(workspaceRoot)
 	return st
 }
 
-func readGitStatus(root string) (branch string, staged, modified, untracked int, ok bool) {
+func (st *systemStatus) readGitStatus(root string) {
 	if strings.TrimSpace(root) == "" {
-		return "", 0, 0, 0, false
+		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "status", "--porcelain=v1", "-b")
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "-c", "core.quotePath=false", "status", "--porcelain=v1", "-b", "--", ".")
 	out, err := cmd.Output()
 	if err != nil {
-		return "", 0, 0, 0, false
+		return
 	}
+	st.hasGit = true
 	lines := strings.Split(strings.TrimRight(string(out), "\r\n"), "\n")
 	for i, line := range lines {
 		if i == 0 && strings.HasPrefix(line, "## ") {
 			head := strings.TrimPrefix(line, "## ")
+			head = strings.TrimPrefix(head, "No commits yet on ")
 			if b, _, found := strings.Cut(head, "..."); found {
 				head = b
 			} else if b, _, found := strings.Cut(head, " "); found {
 				head = b
 			}
-			branch = strings.TrimSpace(head)
-			branch = strings.TrimPrefix(branch, "No commits yet on ")
+			st.gitBranch = safetext.Sanitize(strings.TrimSpace(head))
 			continue
 		}
-		if len(line) < 2 {
+		if len(line) < 4 {
 			continue
 		}
 		x, y := line[0], line[1]
+		st.gitTotal++
+		if len(st.gitChanges) < 5 {
+			status := strings.TrimSpace(line[:2])
+			if status == "??" {
+				status = "?"
+			}
+			path := line[3:]
+			// Unquote ordinary spaced paths but keep control characters escaped.
+			if strings.HasPrefix(path, `"`) && !strings.Contains(path, `\`) {
+				if name, err := strconv.Unquote(path); err == nil {
+					path = name
+				}
+			}
+			st.gitChanges = append(st.gitChanges, status+" "+safetext.Sanitize(path))
+		}
 		if x == '?' && y == '?' {
-			untracked++
+			st.gitUntracked++
 			continue
 		}
 		if x != ' ' {
-			staged++
+			st.gitStaged++
 		}
 		if y != ' ' {
-			modified++
+			st.gitModified++
 		}
 	}
-	if branch == "" {
-		branch = "HEAD"
+	if st.gitBranch == "" {
+		st.gitBranch = "HEAD"
 	}
-	return branch, staged, modified, untracked, true
 }

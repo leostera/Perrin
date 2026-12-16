@@ -68,6 +68,7 @@ const (
 
 	actThemeOpen     keyAction = "theme-open"
 	actShortcutsOpen keyAction = "shortcuts-open"
+	actToggleSidebar keyAction = "toggle-sidebar"
 	actAgentInspect  keyAction = "agent-inspect"
 
 	// focus model.
@@ -121,6 +122,7 @@ var keyBindings = []keyBinding{
 	{Keys: []string{"ctrl+t"}, Context: keyCtxGlobal, Action: actThemeOpen, Help: "Ctrl+T themes"},
 	{Keys: []string{"ctrl+a"}, Context: keyCtxGlobal, Action: actAgentInspect, Help: "Ctrl+A inspect"},
 	{Keys: []string{"ctrl+/", "f1", "ctrl+_"}, Context: keyCtxGlobal, Action: actShortcutsOpen, Help: "Ctrl+/ shortcuts"},
+	{Keys: []string{"ctrl+b"}, Context: keyCtxGlobal, Action: actToggleSidebar, Help: "Ctrl+B sidebar"},
 	// ctrl+end re-arms follow from any focus.
 	{Keys: []string{"ctrl+end"}, Context: keyCtxGlobal, Action: actFollowBottom, Help: ""},
 	{Keys: []string{"ctrl+c"}, Context: keyCtxIdle, Action: actQuit, Help: "Ctrl+C quit"},

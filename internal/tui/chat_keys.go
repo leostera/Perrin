@@ -41,7 +41,7 @@ func (m *Model) chatSpans() []itemSpan {
 func (m *Model) firstVisibleItem() int {
 	top := m.viewport.YOffset()
 	for i, s := range m.spans {
-		if s.start+s.lines > top {
+		if s.lines > 0 && s.start+s.lines > top {
 			return i
 		}
 	}
@@ -53,9 +53,9 @@ func (m *Model) lastVisibleItem() int {
 	bottom := m.viewport.YOffset() + m.viewport.Height()
 	last := 0
 	for i, s := range m.spans {
-		if s.start < bottom {
+		if s.start < bottom && s.lines > 0 {
 			last = i
-		} else {
+		} else if s.start >= bottom {
 			break
 		}
 	}
@@ -73,6 +73,9 @@ func (m *Model) itemVisible(i int) bool {
 		return true
 	}
 	s := m.spans[i]
+	if s.lines == 0 {
+		return false
+	}
 	top := m.viewport.YOffset()
 	return s.start+s.lines > top && s.start < top+m.viewport.Height()
 }
@@ -128,22 +131,54 @@ func (m *Model) scrollTranscript(delta int) {
 	m.clampSelectionToView()
 }
 
+func (m *Model) chatNavigationItems() []int {
+	items := make([]int, 0, len(m.messages))
+	for i := 0; i < len(m.messages); {
+		if group, ok := explorationGroupStarting(m.messages, i); ok {
+			if m.explorationGroupExpanded(group.start) {
+				for child := group.start; child <= group.end; child++ {
+					items = append(items, child)
+				}
+			} else {
+				items = append(items, group.start)
+			}
+			i = group.end + 1
+			continue
+		}
+		items = append(items, i)
+		i++
+	}
+	return items
+}
+
 func (m *Model) chatSelectItem(dir int) {
-	spans := m.chatSpans()
-	if spans == nil {
+	m.chatSpans()
+	items := m.chatNavigationItems()
+	if len(items) == 0 {
 		return
 	}
-	cur := m.focusedItem
+	cur := -1
+	for pos, item := range items {
+		if item == m.focusedItem {
+			cur = pos
+			break
+		}
+		if group, ok := explorationGroupStarting(m.messages, item); ok && !m.explorationGroupExpanded(group.start) &&
+			m.focusedItem >= group.start && m.focusedItem <= group.end {
+			cur = pos
+			break
+		}
+	}
 	if cur < 0 {
 		if dir > 0 {
 			cur = -1
 		} else {
-			cur = len(spans)
+			cur = len(items)
 		}
 	}
-	next := min(len(spans)-1, max(0, cur+dir))
-	m.scrollItemIntoView(next)
-	m.selectChatItem(next)
+	next := min(len(items)-1, max(0, cur+dir))
+	m.scrollItemIntoView(items[next])
+	m.selectChatItem(items[next])
 }
 
 func (m *Model) chatHalfPage(dir int) {
@@ -172,25 +207,40 @@ func (m *Model) chatPage(dir int) {
 }
 
 func (m *Model) chatTop() {
-	if m.chatSpans() == nil {
+	m.chatSpans()
+	items := m.chatNavigationItems()
+	if len(items) == 0 {
 		return
 	}
 	m.viewport.GotoTop()
-	m.selectChatItem(0)
+	m.selectChatItem(items[0])
 }
 
 func (m *Model) chatBottom() {
-	spans := m.chatSpans()
-	if spans == nil {
+	m.chatSpans()
+	items := m.chatNavigationItems()
+	if len(items) == 0 {
 		return
 	}
 	m.viewport.GotoBottom()
-	m.selectChatItem(len(spans) - 1)
+	m.selectChatItem(items[len(items)-1])
 }
 
-// chatExpand toggles the selected item's height without paging past its start.
+// chatExpand toggles the selected item or its exploration group without paging
+// past the selected content's current top line.
 func (m *Model) chatExpand() {
 	if m.focusedItem < 0 || m.focusedItem >= len(m.messages) {
+		return
+	}
+	if group, ok := explorationGroupContaining(m.messages, m.focusedItem); ok {
+		top := m.viewport.YOffset()
+		expanding := !m.explorationGroupExpanded(group.start)
+		m.setExplorationGroupExpanded(group.start, expanding)
+		m.flushNow()
+		if expanding {
+			top = min(top, m.spans[group.start].start)
+		}
+		m.viewport.SetYOffset(top)
 		return
 	}
 	top := m.viewport.YOffset()
@@ -199,6 +249,9 @@ func (m *Model) chatExpand() {
 	}
 	m.expanded[m.focusedItem] = !m.expanded[m.focusedItem]
 	m.flushNow()
+	if m.expanded[m.focusedItem] {
+		top = min(top, m.spans[m.focusedItem].start)
+	}
 	m.viewport.SetYOffset(top)
 }
 

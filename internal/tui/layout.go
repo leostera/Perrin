@@ -21,8 +21,12 @@ type layoutGeometry struct {
 }
 
 func calculateLayout(width, height int) layoutGeometry {
+	return workspaceLayout(width, height, true)
+}
+
+func workspaceLayout(width, height int, sidebar bool) layoutGeometry {
 	width, height = max(1, width), max(1, height)
-	g := layoutGeometry{width: width, height: height, compact: width < 120 || height < 30}
+	g := layoutGeometry{width: width, height: height, compact: !sidebar || width < 120 || height < 30}
 	if g.compact {
 		g.chatWidth = max(1, width-4) // outer frame + inner breathing room
 		return g
@@ -38,7 +42,7 @@ func promptColumn(badge bool) string {
 	if badge {
 		return " !  "
 	}
-	return "::: "
+	return "  › "
 }
 func (m *Model) updateLayoutEpoch(oldWidth, oldHeight, newWidth, newHeight int) (wasCompact, nowCompact bool) {
 	wasCompact = calculateLayout(oldWidth, oldHeight).compact
@@ -214,7 +218,18 @@ func (m *Model) sidebarLines(innerWidth int) []string {
 
 	sp := sidebarMutedStyle.Render(" ")
 	now := msgNow()
-	sections := []string{
+	sections := []string{"", sidebarSectionHeader("workspace", innerWidth), sidebarValueStyle.Render(filepath.Base(m.workspaceRoot))}
+	if m.sysStatus.hasGit {
+		sections = append(sections, "", sidebarSectionHeader("git changes", innerWidth), m.renderGitRow())
+		for _, change := range m.sysStatus.gitChanges {
+			sections = append(sections, sidebarValueStyle.Render(change))
+		}
+		if more := m.sysStatus.gitTotal - len(m.sysStatus.gitChanges); more > 0 {
+			sections = append(sections, sidebarMutedStyle.Render(fmt.Sprintf("  +%d more", more)))
+		}
+	}
+	work := sections
+	sections = []string{
 		"",
 		sidebarSectionHeader("model", innerWidth),
 	}
@@ -229,7 +244,8 @@ func (m *Model) sidebarLines(innerWidth int) []string {
 			sidebarMutedStyle.Render("  via "+m.providerName),
 		)
 	}
-	sections = append(sections, sidebarMutedStyle.Render("⌂ "+filepath.Base(m.workspaceRoot)))
+	model := sections
+	sections = nil
 
 	// telemetry: live ASCII signal waveform, token throughput (tok/s), turn timer, and session uptime.
 	sections = append(sections, "", sidebarSectionHeader("telemetry", innerWidth))
@@ -253,10 +269,8 @@ func (m *Model) sidebarLines(innerWidth int) []string {
 		sections = append(sections, sysRow)
 	}
 
-	if m.sysStatus.hasGit {
-		sections = append(sections, "", sidebarSectionHeader("git", innerWidth))
-		sections = append(sections, m.renderGitRow())
-	}
+	diagnostics := sections
+	sections = nil
 
 	if m.lastQuota != nil || m.sessionPromptTokens > 0 || m.sessionCompletionTokens > 0 {
 		sections = append(sections, "", sidebarSectionHeader("quota", innerWidth))
@@ -309,6 +323,8 @@ func (m *Model) sidebarLines(innerWidth int) []string {
 		}
 	}
 
+	usage := sections
+	sections = work
 	if m.planStore != nil {
 		if items := m.planStore.Items(); len(items) > 0 {
 			done := 0
@@ -382,6 +398,8 @@ func (m *Model) sidebarLines(innerWidth int) []string {
 		}
 	}
 
+	sections = append(sections, usage...)
+	sections = append(sections, model...)
 	if len(m.sidebar.MCPServers) > 0 {
 		sections = append(sections, "", sidebarSectionHeader("mcp", innerWidth))
 		for i, name := range m.sidebar.MCPServers {
@@ -394,7 +412,7 @@ func (m *Model) sidebarLines(innerWidth int) []string {
 	}
 
 	lines = append(lines, sections...)
-	return lines
+	return append(lines, diagnostics...)
 }
 
 func (m *Model) renderSystemRow() string {
@@ -502,29 +520,24 @@ func (m *Model) scrollSidebar(delta int) {
 }
 
 func (m *Model) renderCompactHeader(width int) string {
-	t := activeTheme.Tokens
-	now := msgNow()
-	path := workspaceShortName(m.workspaceRoot)
-	var parts []string
-	if m.modelName != "" && width >= 72 {
-		parts = append(parts, truncateToWidth(m.modelName, 24))
+	left := gradientWordmark(width)
+	if path := workspaceShortName(m.workspaceRoot); path != "" {
+		left += bannerDescStyle.Render("   " + path)
 	}
-	if tps, ok := m.currentTokPerSec(now); ok && width >= 64 {
-		parts = append(parts, fmt.Sprintf("%.1f tok/s", tps))
+	if m.sysStatus.hasGit {
+		left += bannerDescStyle.Render("  ·  " + m.sysStatus.gitBranch)
 	}
+	var right string
 	if pct, ok := m.lastTurn.ContextPercent(); ok {
-		parts = append(parts, "ctx "+formatTokenCount(int(pct))+"%")
+		right = fmt.Sprintf("%.0f%% context", pct)
+	} else if !calculateLayout(m.width, m.height).compact {
+		right = helpFor(actToggleSidebar)
 	}
-	if path != "" {
-		parts = append(parts, path)
+	if right == "" || width < cellWidth(right)+20 {
+		return truncateToWidth(left, width)
 	}
-	parts = append(parts, "ctrl+c quit")
-	barStyle := lipgloss.NewStyle().Background(t.BgLeastVisible).Foreground(t.FgMoreSubtle)
-	sep := lipgloss.NewStyle().Background(t.BgLeastVisible).Foreground(t.Primary).Render(" ▸ ")
-	left := barStyle.Render(" ") + gradientWordmarkOn(width, t.BgLeastVisible) + sep
-	body := truncateToWidth(left+barStyle.Render(strings.Join(parts, " · ")), width)
-	pad := max(0, width-lipgloss.Width(body))
-	return body + barStyle.Render(strings.Repeat(" ", pad))
+	left = truncateToWidth(left, width-cellWidth(right)-2)
+	return left + strings.Repeat(" ", width-cellWidth(left)-cellWidth(right)) + bannerDescStyle.Render(right)
 }
 
 func gutter(role ChatRole, focused bool) string {
@@ -580,7 +593,8 @@ func (m *Model) liveTail(i int, msg ChatMessage) bool {
 	return m.streaming && i == len(m.messages)-1 && msg.Role == RoleAssistant
 }
 
-func (m *Model) chatContentWidth() int { return calculateLayout(m.width, m.height).chatWidth }
+func (m *Model) layout() layoutGeometry { return workspaceLayout(m.width, m.height, m.sidebarOpen) }
+func (m *Model) chatContentWidth() int  { return m.layout().chatWidth }
 
 // chatLineWidth leaves two cells for the per-line transcript gutter.
 func (m *Model) chatLineWidth() int { return min(120, max(1, m.chatContentWidth()-2)) }

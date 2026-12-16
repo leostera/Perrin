@@ -5,73 +5,105 @@ import (
 	"testing"
 )
 
-// defaultTokenTable is the fully resolved oled-mono palette: the
+func TestPerrinMidnightIsDefaultAndOLEDMonoRemainsSelectable(t *testing.T) {
+	if DefaultThemeName != "perrin-midnight" {
+		t.Fatalf("default theme name = %q, want perrin-midnight", DefaultThemeName)
+	}
+
+	midnight, ok := builtinTheme(DefaultThemeName)
+	if !ok {
+		t.Fatalf("default theme %q is not registered", DefaultThemeName)
+	}
+	if midnight.Label != "Perrin Midnight" {
+		t.Errorf("default label = %q, want Perrin Midnight", midnight.Label)
+	}
+	for token, want := range map[string]string{
+		"primary":     "#a3adff",
+		"bg_base":     "#101216",
+		"success":     "#75e0b0",
+		"destructive": "#ff7f87",
+	} {
+		if got := midnight.Tokens.Hex(token); got != want {
+			t.Errorf("Perrin Midnight %s = %s, want %s", token, got, want)
+		}
+	}
+
+	oled, ok := builtinTheme("oled-mono")
+	if !ok {
+		t.Fatal("oled-mono is no longer selectable")
+	}
+	if got := oled.Tokens.Hex("bg_base"); got != "#000000" {
+		t.Errorf("oled-mono bg_base = %s, want #000000", got)
+	}
+}
+
+// defaultTokenTable is the fully resolved Perrin Midnight palette: the
 // contract every renderer and every derived style is judged against.
 var defaultTokenTable = map[string]string{
-	"primary":   "#ffffff",
-	"secondary": "#a1a1aa",
-	"accent":    "#e4e4e7",
-	"keyword":   "#d4d4d8",
+	"primary":   "#a3adff",
+	"secondary": "#c9ceff",
+	"accent":    "#9db2ff",
+	"keyword":   "#c4b5fd",
 
-	"fg_base":        "#f4f4f6",
-	"fg_subtle":      "#c8c8d0",
-	"fg_more_subtle": "#7c7c88",
-	"fg_most_subtle": "#4a4a54",
+	"fg_base":        "#eceef6",
+	"fg_subtle":      "#c8ccd8",
+	"fg_more_subtle": "#8e94a5",
+	"fg_most_subtle": "#5b6272",
 
-	"bg_base":          "#000000",
-	"bg_most_visible":  "#1e1e24",
-	"bg_less_visible":  "#121216",
-	"bg_least_visible": "#08080a",
+	"bg_base":          "#101216",
+	"bg_most_visible":  "#303540",
+	"bg_less_visible":  "#20242d",
+	"bg_least_visible": "#171a20",
 
-	"on_primary": "#000000",
-	"separator":  "#27272e",
+	"on_primary": "#101216",
+	"separator":  "#303540",
 
-	"destructive":         "#d4d4d8",
-	"destructive_subtle":  "#a1a1aa",
-	"error":               "#e4e4e7",
-	"warning":             "#c8c8d0",
-	"warning_subtle":      "#a1a1aa",
-	"attention":           "#b4b4be",
-	"busy":                "#ffffff",
-	"info":                "#d4d4d8",
-	"info_more_subtle":    "#a1a1aa",
-	"info_most_subtle":    "#71717a",
-	"success":             "#ffffff",
-	"success_more_subtle": "#d4d4d8",
-	"success_most_subtle": "#8e8e98",
+	"destructive":         "#ff7f87",
+	"destructive_subtle":  "#ffa39b",
+	"error":               "#ff747c",
+	"warning":             "#f5c77e",
+	"warning_subtle":      "#f9d494",
+	"attention":           "#ffab82",
+	"busy":                "#a3adff",
+	"info":                "#92c5f5",
+	"info_more_subtle":    "#7fafe2",
+	"info_most_subtle":    "#53779d",
+	"success":             "#75e0b0",
+	"success_more_subtle": "#9bebc8",
+	"success_most_subtle": "#4faf89",
 
-	"diff_insert_fg":        "#f4f4f6",
-	"diff_insert_code_bg":   "#16161b",
-	"diff_insert_gutter_bg": "#101014",
-	"diff_delete_fg":        "#9a9aa6",
-	"diff_delete_code_bg":   "#1c1c22",
-	"diff_delete_gutter_bg": "#141418",
+	"diff_insert_fg":        "#75e0b0",
+	"diff_insert_code_bg":   "#18241f",
+	"diff_insert_gutter_bg": "#141d19",
+	"diff_delete_fg":        "#ff7f87",
+	"diff_delete_code_bg":   "#281c20",
+	"diff_delete_gutter_bg": "#21171b",
 
-	"yolo":             "#e4e4e7",
-	"plan":             "#ffffff",
-	"plan_more_subtle": "#7c7c88",
+	"yolo":             "#f5c77e",
+	"plan":             "#a3adff",
+	"plan_more_subtle": "#6e78b7",
 
-	"button":          "#ffffff",
-	"button_subtle":   "#121216",
-	"button_inactive": "#1e1e24",
-	"button_hovered":  "#2c2c34",
+	"button":          "#a3adff",
+	"button_subtle":   "#23283a",
+	"button_inactive": "#303540",
+	"button_hovered":  "#3b4357",
 
-	"ansi_black":          "#000000",
-	"ansi_red":            "#c8c8d0",
-	"ansi_green":          "#e4e4e7",
-	"ansi_yellow":         "#d4d4d8",
-	"ansi_blue":           "#a1a1aa",
-	"ansi_magenta":        "#c8c8d0",
-	"ansi_cyan":           "#e4e4e7",
-	"ansi_white":          "#d4d4d8",
-	"ansi_bright_black":   "#52525b",
-	"ansi_bright_red":     "#e4e4e7",
-	"ansi_bright_green":   "#ffffff",
-	"ansi_bright_yellow":  "#f4f4f6",
-	"ansi_bright_blue":    "#d4d4d8",
-	"ansi_bright_magenta": "#f4f4f6",
-	"ansi_bright_cyan":    "#ffffff",
-	"ansi_bright_white":   "#ffffff",
+	"ansi_black":          "#101216",
+	"ansi_red":            "#ff7f87",
+	"ansi_green":          "#75e0b0",
+	"ansi_yellow":         "#f5c77e",
+	"ansi_blue":           "#a3adff",
+	"ansi_magenta":        "#c7a7ff",
+	"ansi_cyan":           "#83d9e7",
+	"ansi_white":          "#d5d9e5",
+	"ansi_bright_black":   "#666d7e",
+	"ansi_bright_red":     "#ffa1a4",
+	"ansi_bright_green":   "#a0f0c7",
+	"ansi_bright_yellow":  "#ffe1a6",
+	"ansi_bright_blue":    "#c0c7ff",
+	"ansi_bright_magenta": "#ddc3ff",
+	"ansi_bright_cyan":    "#a9eef2",
+	"ansi_bright_white":   "#f5f6fc",
 }
 
 func TestTokenVocabularyHasFortyRolesAndSixteenANSISlots(t *testing.T) {
@@ -139,26 +171,26 @@ func TestDefaultThemeOverridesResolvePaletteNames(t *testing.T) {
 		"syntax string":       hexOf(th.Overrides.Syntax.LiteralString),
 	}
 	want := map[string]string{
-		"inline code ink":     "#f4f4f6",
-		"inline code fill":    "#18181c",
-		"link":                "#d4d4d8",
-		"image":               "#e4e4e7",
-		"subdued icon":        "#71717a",
-		"prompt badge ink":    "#000000",
-		"prompt badge fill":   "#ffffff",
-		"prompt dots":         "#ffffff",
-		"prompt dots blur":    "#52525b",
-		"shell border":        "#e4e4e7",
-		"shell border blur":   "#27272e",
-		"shell prompt":        "#ffffff",
-		"syntax preproc":      "#71717a",
-		"syntax keyword res":  "#ffffff",
-		"syntax keyword type": "#d4d4d8",
-		"syntax operator":     "#a1a1aa",
-		"syntax name tag":     "#e4e4e7",
-		"syntax name attr":    "#a1a1aa",
-		"syntax name class":   "#ffffff",
-		"syntax string":       "#b4b4be",
+		"inline code ink":     "#ff7f87",
+		"inline code fill":    "#20242d",
+		"link":                "#92c5f5",
+		"image":               "#9db2ff",
+		"subdued icon":        "#5b6272",
+		"prompt badge ink":    "#101216",
+		"prompt badge fill":   "#a3adff",
+		"prompt dots":         "#a3adff",
+		"prompt dots blur":    "#303540",
+		"shell border":        "#a3adff",
+		"shell border blur":   "#303540",
+		"shell prompt":        "#9db2ff",
+		"syntax preproc":      "#9db2ff",
+		"syntax keyword res":  "#c4b5fd",
+		"syntax keyword type": "#7fafe2",
+		"syntax operator":     "#c8ccd8",
+		"syntax name tag":     "#c9ceff",
+		"syntax name attr":    "#7fafe2",
+		"syntax name class":   "#a3adff",
+		"syntax string":       "#f9d494",
 	}
 	for name, got := range checks {
 		if got != want[name] {
@@ -175,6 +207,7 @@ func TestBuiltinThemesLoadAndDefineEveryToken(t *testing.T) {
 		primary string
 		bgBase  string
 	}{
+		{"perrin-midnight", "Perrin Midnight", false, "#a3adff", "#101216"},
 		{"oled-mono", "OLED Mono", false, "#ffffff", "#000000"},
 		{"gruvbox-dark", "Gruvbox Dark", false, "#fabd2f", "#282828"},
 		{"keanu", "Keanu", false, "#00ff41", "#000000"},
@@ -252,13 +285,22 @@ func TestBuiltinSpotTokensMatchVisualSpec(t *testing.T) {
 }
 
 func TestThemeNameMatchingIsCaseInsensitiveWithAlias(t *testing.T) {
-	for _, name := range []string{"oled-mono", "OLED-Mono", " OLED-MONO ", "perrin-dark", "perrin", "charm"} {
+	for _, name := range []string{DefaultThemeName, "PERRIN-MIDNIGHT", " perrin-midnight ", "perrin-dark", "perrin", "charm"} {
 		th, err := ResolveTheme(name)
 		if err != nil {
 			t.Fatalf("ResolveTheme(%q): %v", name, err)
 		}
 		if th.Name != DefaultThemeName {
 			t.Errorf("ResolveTheme(%q) = %q, want %q", name, th.Name, DefaultThemeName)
+		}
+	}
+	for _, name := range []string{OLEDMonoThemeName, "OLED-MONO"} {
+		th, err := ResolveTheme(name)
+		if err != nil {
+			t.Fatalf("ResolveTheme(%q): %v", name, err)
+		}
+		if th.Name != OLEDMonoThemeName {
+			t.Errorf("ResolveTheme(%q) = %q, want %q", name, th.Name, OLEDMonoThemeName)
 		}
 	}
 	if _, err := ResolveTheme("no-such-theme"); err == nil {
@@ -329,7 +371,7 @@ func TestDialogStylesFollowThemeRebuild(t *testing.T) {
 	if _, err := ActivateTheme(DefaultThemeName); err != nil {
 		t.Fatalf("activate default theme: %v", err)
 	}
-	if got := hexOf(colorBg); got != "#000000" {
+	if got := hexOf(colorBg); got != "#101216" {
 		t.Errorf("colorBg restored = %s, want default bg_base", got)
 	}
 }

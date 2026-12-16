@@ -161,8 +161,8 @@ func themeMarkdownStyles() ansi.StyleConfig {
 			StylePrimitive: ansi.StylePrimitive{Color: strPtr(hexOf(t.FgMoreSubtle)), BlockPrefix: "│ "},
 		},
 		List:        ansi.StyleList{StyleBlock: ansi.StyleBlock{StylePrimitive: prim(t.FgSubtle)}},
-		Item:        prim(t.FgSubtle),
-		Enumeration: prim(t.FgSubtle),
+		Item:        ansi.StylePrimitive{Color: strPtr(hexOf(t.Primary)), BlockPrefix: "• "},
+		Enumeration: ansi.StylePrimitive{Color: strPtr(hexOf(t.Primary)), BlockSuffix: ". "},
 		Code: ansi.StyleBlock{
 			StylePrimitive: ansi.StylePrimitive{
 				Color:           strPtr(hexOf(inlineFg)),

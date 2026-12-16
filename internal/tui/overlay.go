@@ -116,9 +116,42 @@ type commandItem struct {
 	Usage string
 }
 
-func (c commandItem) Title() string       { return c.Name }
-func (c commandItem) Description() string { return c.Desc }
-func (c commandItem) FilterValue() string { return c.Name + " " + c.Desc }
+func (c commandItem) Title() string { return c.Name }
+func (c commandItem) Description() string {
+	action := commandPaletteAction(c)
+	parts := []string{action}
+	if action == "Stages at prompt" && c.Usage != "" {
+		parts = append(parts, "Usage: "+c.Usage)
+	}
+	if c.Desc != "" && c.Name != "/clear" {
+		parts = append(parts, c.Desc)
+	}
+	return strings.Join(parts, " · ")
+}
+func (c commandItem) FilterValue() string { return c.Name + " " + c.Desc + " " + c.Usage }
+
+// commandPaletteAction tells the user what Enter will do before dispatching
+// the selection; special entries are checked before argument-taking commands
+// because several open their own picker instead of staging text.
+func commandPaletteAction(c commandItem) string {
+	switch c.Name {
+	case "/clear":
+		return "Clears screen and session history"
+	case "/sessions":
+		return "Opens session picker"
+	case "/provider", "/providers":
+		return "Opens provider setup"
+	case "/orchestrate":
+		return "Opens orchestration setup"
+	case "/theme":
+		return "Opens theme picker"
+	default:
+		if commandTakesArgs(c.Usage) {
+			return "Stages at prompt"
+		}
+		return "Runs immediately"
+	}
+}
 
 // commandPaletteItems projects the command registry into palette rows.
 func commandPaletteItems(specs []agent.CommandSpec) []list.Item {
@@ -167,10 +200,10 @@ func NewCommandPalette(specs []agent.CommandSpec, width, height int) list.Model 
 	l.Help.Styles.FullKey = pickerHelpStyle.Bold(true)
 	l.Help.Styles.FullDesc = pickerHelpStyle
 
-	// The list's own help omits selection; surface the action that runs.
+	// The list's own help omits selection; surface what Enter will do.
 	l.AdditionalShortHelpKeys = func() []key.Binding {
 		return []key.Binding{
-			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "run")),
+			key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "select")),
 		}
 	}
 
@@ -229,9 +262,9 @@ func (m *Model) closeCommandPalette() {
 	m.palette.Select(0)
 }
 
-// updatePalette routes keys to the palette. Enter runs the selected command,
-// Esc/Ctrl+K close, Up/Down move the cursor, and printable input seeds or
-// extends the fuzzy filter.
+// updatePalette routes keys to the palette. Enter selects the highlighted
+// command, Esc/Ctrl+K close, Up/Down move, Home/End jump to bounds, PgUp/PgDn
+// page through results, and printable input seeds or extends the fuzzy filter.
 func (m *Model) updatePalette(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "ctrl+k", "ctrl+p":
@@ -244,6 +277,18 @@ func (m *Model) updatePalette(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return *m, nil
 	case "down", "ctrl+n":
 		m.palette.CursorDown()
+		return *m, nil
+	case "home", "ctrl+home":
+		m.palette.GoToStart()
+		return *m, nil
+	case "end", "ctrl+end":
+		m.palette.GoToEnd()
+		return *m, nil
+	case "pgup":
+		m.palette.PrevPage()
+		return *m, nil
+	case "pgdown":
+		m.palette.NextPage()
 		return *m, nil
 	}
 

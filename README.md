@@ -9,15 +9,17 @@
 [![Release](https://img.shields.io/github/v/release/mevarx/Perrin)](https://github.com/mevarx/Perrin/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-[Install](#install) · [Quickstart](#quickstart) · [Capabilities](#capabilities) · [Commands & Keys](#commands--keys) · [Configuration](#configuration) · [Docs](#docs)
+[Install](#install) · [Quickstart](#quickstart) · [Capabilities](#capabilities) · [Commands and keys](#commands-and-keys) · [Configuration](#configuration) · [Docs](#docs)
 
 </div>
 
 <p align="center">
-  <img src="assets/tui-showcase.png" alt="Perrin TUI — OLED Mono theme, Pixel Cat companion, live telemetry sidebar, and framed composer" width="880">
+  <img src="assets/perrin-midnight.png" alt="Perrin Midnight welcome screen with the Pixel Cat, workspace header, provider setup and multiline prompt" width="880">
 </p>
 
-Perrin is a single-binary Go AI agent harness for orchestrating tools, multi-provider subagents, MCP servers, lifecycle hooks, and local or cloud models from one terminal runtime.
+Perrin is a single Go binary for working with local and cloud AI models in your terminal. Ask it to explore a repository, review a diff or coordinate subagents across providers.
+
+The conversation starts full width. Press `Ctrl+B` to review workspace changes, `Ctrl+K` to find a command or `Ctrl+T` to switch themes. [What's new in v0.9.5](docs/releases/v0.9.5.md)
 
 ---
 
@@ -82,12 +84,12 @@ perrin --provider ollama
 - **Go semantic tools**: with `gopls` on PATH, `go_symbol` finds definitions and references, and `go_rename` can rename a symbol across files with a reviewable diff. [Setup and workspace requirements](docs/architecture.md#go-semantic-tools).
 - **Approval-gated & workspace-confined**: `normal` prompts before writes/shell execution; `yolo` (`--yolo`) auto-approves safe calls and refuses dangerous ones. Path traversal/symlink/hardlink checks, `.perrinignore`, unconditional deny-list, secret redaction, and child env scrubbing stay active in every mode.
 - **Self-managing context & SQLite sessions**: anchored automatic compaction with pre-compaction memory flush, head+tail diagnostic truncation, mid-turn steering (`Enter` while streaming), queued turns, and per-workspace SQLite session resume (`perrin session export` to Markdown/JSON).
-- **Terminal UI, plain REPL, and headless JSONL**: Bubble Tea v2 TUI with `oled-mono` pure-black default + 7 built-in/custom themes (`/theme`), live `/` command completion, `@file` mentions, telemetry sidebar (`tok/s`, RAM, battery, git, quota), `--tui=false`, and `--headless`.
+- **Terminal UI, plain REPL, and headless JSONL**: Bubble Tea v2 with Perrin Midnight by default, nine built-in themes and custom themes (`/theme`), live `/` completion, `@file` mentions, grouped tool results, an optional workspace sidebar (`Ctrl+B`), `--tui=false`, and `--headless`.
 - **Lifecycle hooks**: 13 Claude Code-compatible hook events (`PreToolUse`, `PostToolUse`, `TurnEnd`, `PreCompact`, etc.) over stdin/stdout JSON.
 
 ---
 
-## Commands & Keys
+## Commands and keys
 
 ### CLI
 
@@ -165,8 +167,10 @@ JSONL. The pending draft stays in the current running session.
 | `Ctrl+L` / `Ctrl+T` | Model picker / Theme picker (`Ctrl+E` palette editor) |
 | `Ctrl+A` | Toggle / inspect multi-provider subagents |
 | `Ctrl+/` (`F1`) | Open keyboard shortcuts modal |
-| `Tab` / `h` `l` | Complete command or cycle focus (`composer` ↔ `chat` ↔ `sidebar`) |
-| `Shift+↑` `Shift+↓`, `Space`, `c`/`y` | Select transcript item, expand/collapse, copy |
+| `Tab` / `h` `l` | Complete a command or move focus between the composer, chat and sidebar |
+| `Ctrl+B` | Toggle the workspace sidebar at 120 columns × 30 rows or larger |
+| `Space` in chat | Expand or collapse the selected tool group or long message |
+| `Shift+↑` `Shift+↓`, `c`/`y` | Select a transcript item, copy |
 | `Enter` / `Esc` / `Ctrl+C` | Send or queue steering / stop turn / cancel (press twice to quit) |
 
 ---
@@ -216,7 +220,7 @@ max_reflection_steps = 3
 # aux_model = "gemini-3.5-flash"
 
 [tui]
-active_theme = "oled-mono"
+active_theme = "perrin-midnight"
 motion = "auto"                             # auto | reduced | off
 ```
 
@@ -230,10 +234,10 @@ Project context is loaded from `AGENTS.md`, `.perrin/AGENTS.md`, or `docs/AGENTS
 - [Configuration](docs/configuration.md) — complete TOML schema, CLI flags, env vars, platform paths
 - [Architecture](docs/architecture.md) — engine loop, orchestration, pubsub bus, compaction, TUI internals
 - [Hooks](docs/hooks.md) — 13 lifecycle events, stdin/stdout JSON wire, exit codes, security invariants
-- [Themes](docs/themes.md) — 8 built-in themes, 56-token palette, user JSON themes, `Ctrl+E` editor
+- [Themes](docs/themes.md) — 9 built-in themes, 56-token palette, user JSON themes, `Ctrl+E` editor
 - [Security](docs/SECURITY.md) — threat model, path confinement, secret redaction, dependency posture
 - [Harness Benchmarks](docs/harness-benchmarks.md) — offline eval suite (`make eval`) and [live benchmarks](benchmarks/live/README.md)
-- [Release Notes (v0.9.4)](docs/releases/v0.9.4.md) — latest release highlights and changelog ([all changes](CHANGES.md))
+- [Release notes (v0.9.5)](docs/releases/v0.9.5.md) — Perrin Midnight, the workspace sidebar and grouped tool results ([all changes](CHANGES.md))
 
 ---
 

@@ -27,7 +27,7 @@ func TestLayoutGeometry(t *testing.T) {
 
 func TestPromptColumnHasFourCells(t *testing.T) {
 	for _, badge := range []bool{false, true} {
-		if got := promptColumn(badge); got != "::: " && got != " !  " {
+		if got := promptColumn(badge); got != "  › " && got != " !  " {
 			t.Fatalf("badge=%v prompt=%q", badge, got)
 		}
 		if got := cellWidth(promptColumn(badge)); got != 4 {

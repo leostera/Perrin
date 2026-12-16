@@ -83,6 +83,28 @@ func dialogButton(label string, focused, negative bool) string {
 	return lipgloss.NewStyle().Foreground(fg).Background(bg).Padding(0, 2).Render(text)
 }
 
+// dialogDecisionButton exposes both the selected state and the direct key so a
+// decision remains legible without color or mouse support.
+func dialogDecisionButton(label, hotkey string, focused, negative bool) string {
+	t := activeTheme.Tokens
+	bg, fg := t.ButtonSubtle, t.FgBase
+	marker := "  "
+	if focused {
+		marker = "› "
+		bg, fg = t.Button, t.OnPrimary
+		if negative {
+			bg = t.Error
+		}
+	}
+	return lipgloss.NewStyle().Foreground(fg).Background(bg).Bold(focused).Padding(0, 1).Render(marker + label + " [" + hotkey + "]")
+}
+
+// dialogSectionTitle gives modal content a stable hierarchy without adding a
+// second frame or relying on color alone.
+func dialogSectionTitle(label string) string {
+	return lipgloss.NewStyle().Foreground(activeTheme.Tokens.Secondary).Bold(true).Render(strings.ToUpper(label))
+}
+
 // badge renders a mode/status badge: bold ink on a bright fill, with the ink
 // chosen by the WCAG rule so user palettes stay legible.
 func badge(label string, fill color.Color) string {

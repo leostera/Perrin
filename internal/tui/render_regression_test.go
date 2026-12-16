@@ -119,7 +119,7 @@ func TestPromptAndTranscriptRepaintOnThemePreview(t *testing.T) {
 	if !strings.Contains(prompt, sgrFg(activeTheme.Tokens.FgSubtle)) || strings.Contains(prompt, "\x1b[40m") {
 		t.Errorf("prompt still uses the default black textarea colors: %q", prompt)
 	}
-	if !strings.Contains(stripANSI(prompt), "::: Ask Perrin anything") {
+	if !strings.Contains(stripANSI(prompt), "› Ask Perrin anything") {
 		t.Error("framed composer missing Perrin prompt")
 	}
 }
@@ -129,8 +129,8 @@ func TestFramedComposerReflectsFocusAndBusyState(t *testing.T) {
 	m := drive(newTestModel(nil), tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.setFocus(focusEditor)
 	focused := m.renderInputArea()
-	if !strings.Contains(focused, "╭") || !strings.Contains(stripANSI(focused), "@ file") {
-		t.Fatalf("focused composer missing rounded frame or hints:\n%s", focused)
+	if !strings.Contains(focused, "──") || strings.Contains(focused, "╭") || !strings.Contains(stripANSI(focused), "@ file") {
+		t.Fatalf("focused composer missing horizontal rules or hints:\n%s", focused)
 	}
 	m.setFocus(focusMain)
 	blurred := m.renderInputArea()

@@ -136,6 +136,16 @@ func (m *Model) handleKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.cancelOrQuit()
 	}
 
+	if b, ok := lookupBinding(keyCtxGlobal, key); ok && b.Action == actToggleSidebar {
+		if calculateLayout(m.width, m.height).compact {
+			return *m, m.showToast(toastInfo, "Sidebar needs at least 120 × 30 cells")
+		}
+		m.toggleSidebar()
+		if m.sidebarOpen {
+			return *m, m.refreshSystemStatusCmd()
+		}
+		return *m, nil
+	}
 	switch m.focus {
 	case focusMain:
 		return m.handleChatKey(msg)
@@ -365,8 +375,10 @@ func (m *Model) handleChatKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.chatHoriz(1)
 			return *m, nil
 		case actFocusSidebar:
-			// The sidebar is only a focus target when it is actually shown.
 			if !calculateLayout(m.width, m.height).compact {
+				if !m.sidebarOpen {
+					m.toggleSidebar()
+				}
 				m.setFocus(focusSidebar)
 			}
 			return *m, nil

@@ -479,9 +479,81 @@ var oledGoldThemeDef = themeDef{
 	},
 }
 
-// oledMonoThemeDef is the default Obsidian & Silver pure-black OLED theme.
-var oledMonoThemeDef = themeDef{
+// perrinMidnightThemeDef is Perrin's graphite, periwinkle, mint and coral flagship theme.
+var perrinMidnightThemeDef = themeDef{
 	name:  DefaultThemeName,
+	label: "Perrin Midnight",
+	palette: map[string]string{
+		"primary":   "#a3adff",
+		"secondary": "#c9ceff",
+		"accent":    "#9db2ff",
+		"keyword":   "#c4b5fd",
+
+		"fg_base":        "#eceef6",
+		"fg_subtle":      "#c8ccd8",
+		"fg_more_subtle": "#8e94a5",
+		"fg_most_subtle": "#5b6272",
+
+		"bg_base":          "#101216",
+		"bg_most_visible":  "#303540",
+		"bg_less_visible":  "#20242d",
+		"bg_least_visible": "#171a20",
+
+		"on_primary": "#101216",
+		"separator":  "#303540",
+
+		"destructive":         "#ff7f87",
+		"destructive_subtle":  "#ffa39b",
+		"error":               "#ff747c",
+		"warning":             "#f5c77e",
+		"warning_subtle":      "#f9d494",
+		"attention":           "#ffab82",
+		"busy":                "#a3adff",
+		"info":                "#92c5f5",
+		"info_more_subtle":    "#7fafe2",
+		"info_most_subtle":    "#53779d",
+		"success":             "#75e0b0",
+		"success_more_subtle": "#9bebc8",
+		"success_most_subtle": "#4faf89",
+
+		"diff_insert_fg":        "#75e0b0",
+		"diff_insert_code_bg":   "#18241f",
+		"diff_insert_gutter_bg": "#141d19",
+		"diff_delete_fg":        "#ff7f87",
+		"diff_delete_code_bg":   "#281c20",
+		"diff_delete_gutter_bg": "#21171b",
+
+		"yolo":             "#f5c77e",
+		"plan":             "#a3adff",
+		"plan_more_subtle": "#6e78b7",
+
+		"button":          "#a3adff",
+		"button_subtle":   "#23283a",
+		"button_inactive": "#303540",
+		"button_hovered":  "#3b4357",
+
+		"ansi_black":          "#101216",
+		"ansi_red":            "#ff7f87",
+		"ansi_green":          "#75e0b0",
+		"ansi_yellow":         "#f5c77e",
+		"ansi_blue":           "#a3adff",
+		"ansi_magenta":        "#c7a7ff",
+		"ansi_cyan":           "#83d9e7",
+		"ansi_white":          "#d5d9e5",
+		"ansi_bright_black":   "#666d7e",
+		"ansi_bright_red":     "#ffa1a4",
+		"ansi_bright_green":   "#a0f0c7",
+		"ansi_bright_yellow":  "#ffe1a6",
+		"ansi_bright_blue":    "#c0c7ff",
+		"ansi_bright_magenta": "#ddc3ff",
+		"ansi_bright_cyan":    "#a9eef2",
+		"ansi_bright_white":   "#f5f6fc",
+	},
+}
+
+// oledMonoThemeDef is the selectable Obsidian & Silver pure-black OLED theme.
+var oledMonoThemeDef = themeDef{
+	name:  OLEDMonoThemeName,
 	label: "OLED Mono",
 	palette: map[string]string{
 		"primary":   "#ffffff",
@@ -644,8 +716,10 @@ var oledAmberThemeDef = themeDef{
 	},
 }
 
-// builtinThemeDefs is the canonical order: OLED Mono default first, then dark/OLED/light variants.
+// builtinThemeDefs is the canonical order: Perrin Midnight default first,
+// then OLED and alternative dark/light palettes.
 var builtinThemeDefs = []themeDef{
+	perrinMidnightThemeDef,
 	oledMonoThemeDef,
 	gruvboxThemeDef,
 	keanuThemeDef,

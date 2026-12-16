@@ -2,7 +2,9 @@ package tui
 
 import (
 	"encoding/json"
+	"strings"
 
+	"github.com/mevarx/Perrin/internal/safetext"
 	"github.com/mevarx/Perrin/internal/tools"
 )
 
@@ -24,6 +26,39 @@ type ApprovalRequest struct {
 
 type ApprovalBridge struct {
 	RequestCh chan ApprovalRequest
+}
+
+// approvalScopeSummary explains the effective decision scope without implying
+// that an optional grant broadens beyond the permissions the gate already
+// recognizes. Names are sanitized because they originate outside the renderer.
+func approvalScopeSummary(req ApprovalRequest) []string {
+	lines := []string{"This call only by default."}
+	if req.ToolName == "/commit" {
+		lines = append(lines,
+			"Exact-argument session grant: unavailable for /commit.",
+			"Read-only turn: unavailable for /commit.",
+		)
+		return lines
+	}
+	if req.SingleUse {
+		lines = append(lines, "Exact-argument session grant: unavailable for this one-time request.")
+	} else {
+		lines = append(lines, "Exact-argument session grant: matching args this session.")
+	}
+
+	readOnlyTools := make([]string, 0, len(req.TrustedReadOnly))
+	for _, name := range req.TrustedReadOnly {
+		name = strings.TrimSpace(safetext.Sanitize(name))
+		if name != "" {
+			readOnlyTools = append(readOnlyTools, name)
+		}
+	}
+	if len(readOnlyTools) == 0 {
+		lines = append(lines, "Read-only turn: no trusted read-only MCP tools are listed.")
+	} else {
+		lines = append(lines, "Read-only turn: "+strings.Join(readOnlyTools, ", ")+".")
+	}
+	return lines
 }
 
 func NewApprovalBridge() *ApprovalBridge {

@@ -567,6 +567,51 @@ func (m *Model) renderOrchestrationBar(width int) string {
 	return lipgloss.NewStyle().Background(bg).Width(width).Render(truncateToWidth(line, width))
 }
 
+func subagentInspectorStatus(status agent.SubagentStatus) string {
+	switch status {
+	case agent.SubagentQueued:
+		return "QUEUED"
+	case agent.SubagentThinking:
+		return "THINKING"
+	case agent.SubagentWorking:
+		return "WORKING"
+	case agent.SubagentTool:
+		return "TOOL"
+	case agent.SubagentDone:
+		return "DONE"
+	case agent.SubagentError:
+		return "ERROR"
+	case agent.SubagentCanceled:
+		return "CANCELED"
+	case agent.SubagentInterrupted:
+		return "INTERRUPTED"
+	case agent.SubagentUnavailable:
+		return "UNAVAILABLE"
+	case "":
+		return "STARTING"
+	default:
+		return strings.ToUpper(strings.ReplaceAll(safetext.Sanitize(string(status)), "_", " "))
+	}
+}
+
+func compactInspectorText(text string, width int) string {
+	return truncateToWidth(strings.Join(strings.Fields(text), " "), width)
+}
+
+func compactInspectorSummary(summary string, width int) []string {
+	width = max(1, width)
+	text := compactInspectorText("Summary: "+summary, width*2)
+	lines := strings.Split(ansi.Wrap(text, width, ""), "\n")
+	if len(lines) > 2 {
+		lines = lines[:2]
+		lines[1] = truncateToWidth(strings.TrimRight(lines[1], " …")+"…", width)
+	}
+	for i := range lines {
+		lines[i] = truncateToWidth(lines[i], width)
+	}
+	return lines
+}
+
 // renderSubagentInspector draws the live read-only output and tool calls of
 // whichever subagent the user is currently inspecting.
 func (m *Model) renderSubagentInspector(width, height int) string {
@@ -575,7 +620,7 @@ func (m *Model) renderSubagentInspector(width, height int) string {
 		return ""
 	}
 	tk := activeTheme.Tokens
-	innerW := max(20, width-2)
+	innerW := max(1, width-2) // Lipgloss width includes the two padding cells.
 	frame := 0
 	if m.decorativeMotion() {
 		frame = int(clockFrame(msgNow()))
@@ -592,28 +637,63 @@ func (m *Model) renderSubagentInspector(width, height int) string {
 	if elapsed == 0 && !sv.startedAt.IsZero() && sv.isLive() {
 		elapsed = msgNow().Sub(sv.startedAt)
 	}
+	role := sv.role
+	if role == "" {
+		role = sv.id
+	}
+	headerText := fmt.Sprintf("%s State: %s · %s · %s", icon, subagentInspectorStatus(sv.status), role, formatTurnElapsed(elapsed))
+	primary := lipgloss.NewStyle().Foreground(tk.Primary).Bold(true)
+	muted := lipgloss.NewStyle().Foreground(tk.FgMoreSubtle)
+	base := lipgloss.NewStyle().Foreground(tk.FgBase)
+	secondary := lipgloss.NewStyle().Foreground(tk.Secondary).Bold(true)
 
-	header := lipgloss.NewStyle().Foreground(tk.Primary).Bold(true).Render(
-		fmt.Sprintf("%s Subagent: %s · %s/%s · %s (%s)",
-			icon, sv.role, sv.provider, sv.model, sv.status, formatTurnElapsed(elapsed)),
-	)
-	taskLine := lipgloss.NewStyle().Foreground(tk.FgMoreSubtle).Render(
-		truncateToWidth("Task: "+sv.task, innerW),
-	)
-	rule := lipgloss.NewStyle().Foreground(tk.Separator).Render(strings.Repeat("─", innerW))
-
-	var bodyLines []string
-	bodyLines = append(bodyLines, header, taskLine)
+	bodyLines := []string{primary.Render(truncateToWidth(headerText, innerW))}
+	model := strings.Trim(strings.TrimSpace(sv.provider)+"/"+strings.TrimSpace(sv.model), "/")
+	if model != "" {
+		bodyLines = append(bodyLines, muted.Render(truncateToWidth("Model: "+model, innerW)))
+	}
+	bodyLines = append(bodyLines, muted.Render(compactInspectorText("Task: "+sv.task, innerW)))
 	if sv.executionPolicy != "" {
-		bodyLines = append(bodyLines, "Execution policy "+sv.executionPolicy)
+		bodyLines = append(bodyLines, muted.Render(compactInspectorText("Execution policy: "+sv.executionPolicy, innerW)))
 	}
 	if sv.isLive() && sv.attemptID != "" {
 		label := "Worker target " + safetext.Sanitize(sv.id+"@"+sv.attemptID)
-		bodyLines = append(bodyLines, strings.Split(ansi.Wrap(label, innerW, ""), "\n")...)
+		bodyLines = append(bodyLines, muted.Render(truncateToWidth(label, innerW)))
 	}
-	bodyLines = append(bodyLines, rule, "")
+	bodyLines = append(bodyLines,
+		lipgloss.NewStyle().Foreground(tk.Separator).Render(strings.Repeat("─", innerW)),
+		"")
+	if sv.result != nil {
+		if checks := sv.result.Verification; len(checks) > 0 {
+			check := checks[len(checks)-1]
+			label := "Verification: " + check.Status.Label()
+			if len(check.Attempts) > 1 {
+				label += fmt.Sprintf(" (%d attempts)", len(check.Attempts))
+			}
+			bodyLines = append(bodyLines, muted.Render(truncateToWidth(label, innerW)))
+		}
+		summary := sv.summary
+		if summary == "" {
+			summary = sv.result.Final
+		}
+		if summary == "" && len(sv.result.ResultJSON) > 0 {
+			summary = string(sv.result.ResultJSON)
+		}
+		if summary == "" {
+			summary = "No final summary provided."
+		}
+		for _, line := range compactInspectorSummary(summary, innerW) {
+			bodyLines = append(bodyLines, base.Render(line))
+		}
+		bodyLines = append(bodyLines, "")
+	}
 
-	if len(sv.tools) > 0 {
+	showWorkerActions := len(sv.tools) > 0
+	if sv.result != nil && (sv.result.AttemptID != "" || sv.result.PatchID != "") {
+		showWorkerActions = true
+	}
+	if showWorkerActions {
+		bodyLines = append(bodyLines, secondary.Render(truncateToWidth("Actions", innerW)))
 		for _, tc := range sv.tools {
 			stIcon := spinners[(frame/2)%len(spinners)]
 			if tc.done {
@@ -622,47 +702,51 @@ func (m *Model) renderSubagentInspector(width, height int) string {
 					stIcon = "✗"
 				}
 			}
-			tLine := lipgloss.NewStyle().Foreground(tk.Secondary).Bold(true).Render(stIcon + " " + tc.name)
+			action := "Action: " + stIcon + " " + tc.name
 			if tc.args != "" {
-				tLine += lipgloss.NewStyle().Foreground(tk.FgMoreSubtle).Render(" " + truncateToWidth(tc.args, max(8, innerW-lipgloss.Width(tLine)-2)))
-			}
-			bodyLines = append(bodyLines, tLine)
-			if tc.result != "" {
-				for _, rl := range strings.Split(ansi.Wrap(truncateToWidth(tc.result, 240), max(10, innerW-4), ""), "\n") {
-					bodyLines = append(bodyLines, lipgloss.NewStyle().Foreground(tk.FgSubtle).Render("  │ "+rl))
+				remaining := innerW - lipgloss.Width(action)
+				if remaining > 1 {
+					action += " " + compactInspectorText(tc.args, remaining-1)
 				}
+			}
+			bodyLines = append(bodyLines, secondary.Render(truncateToWidth(action, innerW)))
+			if tc.result != "" {
+				result := "  Result: " + compactInspectorText(tc.result, max(1, innerW-lipgloss.Width("  Result: ")))
+				bodyLines = append(bodyLines, muted.Render(truncateToWidth(result, innerW)))
+			}
+		}
+		if sv.result != nil {
+			if sv.result.AttemptID != "" {
+				label := "History /worker history " + sv.id
+				bodyLines = append(bodyLines, muted.Render(truncateToWidth(label, innerW)))
+			}
+			if sv.result.PatchID != "" {
+				label := fmt.Sprintf("Review %d changed files with /worker show %s", len(sv.result.ChangedPaths), sv.result.PatchID)
+				bodyLines = append(bodyLines, muted.Render(truncateToWidth(label, innerW)))
 			}
 		}
 		bodyLines = append(bodyLines, "")
 	}
 
-	out := sv.output.String()
-	if sv.result != nil {
-		out = sv.summary
-		if sv.result.AttemptID != "" {
-			for _, line := range strings.Split(ansi.Wrap("History /worker history "+sv.id, innerW, ""), "\n") {
-				bodyLines = append(bodyLines, lipgloss.NewStyle().Foreground(tk.FgMoreSubtle).Render(line))
+	if sv.result == nil {
+		out := sv.output.String()
+		if out != "" {
+			bodyLines = append(bodyLines, secondary.Render(truncateToWidth("Live output", innerW)))
+		} else {
+			out = sv.summary
+		}
+		if out == "" {
+			out = "Subagent is running under orchestrator direction…"
+		}
+		if sv.output.Len() == 0 && sv.summary != "" {
+			for _, line := range compactInspectorSummary(sv.summary, innerW) {
+				bodyLines = append(bodyLines, base.Render(line))
+			}
+		} else {
+			for _, line := range strings.Split(ansi.Wrap(out, innerW, ""), "\n") {
+				bodyLines = append(bodyLines, base.Render(truncateToWidth(line, innerW)))
 			}
 		}
-		if sv.result.PatchID != "" {
-			bodyLines = append(bodyLines, fmt.Sprintf("Review %d changed files with /worker show %s", len(sv.result.ChangedPaths), sv.result.PatchID))
-		}
-		if checks := sv.result.Verification; len(checks) > 0 {
-			check := checks[len(checks)-1]
-			label := "Verification: " + check.Status.Label()
-			if len(check.Attempts) > 1 {
-				label += fmt.Sprintf(" (%d attempts)", len(check.Attempts))
-			}
-			bodyLines = append(bodyLines, label)
-		}
-	} else if out == "" {
-		out = sv.summary
-	}
-	if out == "" {
-		out = "Subagent is running under orchestrator direction…"
-	}
-	for _, ln := range strings.Split(ansi.Wrap(out, innerW, ""), "\n") {
-		bodyLines = append(bodyLines, lipgloss.NewStyle().Foreground(tk.FgBase).Render(ln))
 	}
 
 	maxScroll := max(0, len(bodyLines)-height)

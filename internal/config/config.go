@@ -48,7 +48,7 @@ const (
 
 // TUIDefaultTheme is the built-in theme a fresh config selects. The UI owns the
 // theme registry; config only owns the default name.
-const TUIDefaultTheme = "oled-mono"
+const TUIDefaultTheme = "perrin-midnight"
 
 // TUIConfig controls the rich TUI's animation and input behaviour.
 type TUIConfig struct {

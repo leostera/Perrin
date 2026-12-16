@@ -91,7 +91,10 @@ func (m *Model) activeToolName() string {
 	if newest == nil || newest.index < 0 || newest.index >= len(m.messages) {
 		return ""
 	}
-	raw := safetext.Sanitize(m.messages[newest.index].Label)
+	raw := strings.TrimPrefix(safetext.Sanitize(m.messages[newest.index].Label), "🔧 ")
+	if newest.target != "" {
+		raw += "  " + newest.target
+	}
 	return strings.Join(strings.Fields(raw), " ")
 }
 
@@ -214,7 +217,7 @@ func (m *Model) renderCompanionStage(width int) string {
 			pulses := []string{" ─ ✦", " ──✧"}
 			row0Right = success.Render(pulses[idx])
 			label := truncateToWidth("running · "+toolName, max(8, width-14))
-			statusText = success.Render(label)
+			statusText = accent.Render(label)
 		} else {
 			writeFrames := [][]string{
 				{

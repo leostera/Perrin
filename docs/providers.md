@@ -2,7 +2,7 @@
 
 Perrin supports **23 built-in providers** (20 OpenAI-compatible gateways plus 3 native dialects) and any number of custom OpenAI-compatible endpoints. All providers expose the same `Provider` interface (`Name`, `Models`, `Stream`), so switching models or delegating across providers never changes how tools, approvals, hooks, or sessions work.
 
-- [Startup & interactive setup](#startup--interactive-setup)
+- [Startup and interactive setup](#startup-and-interactive-setup)
 - [How a provider is selected](#how-a-provider-is-selected)
 - [The 23 built-in providers](#the-23-built-in-providers)
 - [Choosing and switching models](#choosing-and-switching-models)
@@ -14,7 +14,7 @@ Perrin supports **23 built-in providers** (20 OpenAI-compatible gateways plus 3 
 - [Retries and timeouts](#retries-and-timeouts)
 - [Troubleshooting](#troubleshooting)
 
-## Startup & interactive setup
+## Startup and interactive setup
 
 Perrin uses **non-blocking startup**: it performs no network probes when launching. On a fresh install without a locked or configured provider, the TUI opens immediately (`no provider · /provider`).
 

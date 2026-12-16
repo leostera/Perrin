@@ -301,16 +301,16 @@ func TestThemeEditorSavesFileBeforeUI(t *testing.T) {
 	if !m.overlays.has(overlayThemeEditor) {
 		t.Fatal("ctrl+e did not open the editor")
 	}
-	if m.editor.name != "oled-mono-custom" {
+	if m.editor.name != "perrin-midnight-custom" {
 		t.Fatalf("editor name = %q", m.editor.name)
 	}
 	m.editor.input.SetValue("#ff0000")
 	m, _ = m.updateThemeEditor(tea.KeyPressMsg{Code: tea.KeyEnter})
-	path := filepath.Join(themesDir(), "oled-mono-custom.json")
+	path := filepath.Join(themesDir(), "perrin-midnight-custom.json")
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("theme file not written: %v", err)
 	}
-	if activeTheme.Name != "oled-mono-custom" {
+	if activeTheme.Name != "perrin-midnight-custom" {
 		t.Fatalf("saved theme not applied: %s", activeTheme.Name)
 	}
 	if hexOf(activeTheme.Tokens.Primary) != "#ff0000" {

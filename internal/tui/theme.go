@@ -1,5 +1,5 @@
-// Themes: one generic builder from the token palette to the style bag, plus
-// the six built-ins and the active-theme registry.
+// Themes: one generic builder from the token palette to the style bag, the
+// built-in palettes and the active-theme registry.
 //
 // Token roles, built-in palettes and derivation rules are design data; the
 // implementation is original Perrin code.
@@ -11,12 +11,16 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+
+	"github.com/mevarx/Perrin/internal/config"
 )
 
 // Theme names that are part of the public contract.
 const (
 	// DefaultThemeName is the built-in default theme.
-	DefaultThemeName = "oled-mono"
+	DefaultThemeName = config.TUIDefaultTheme
+	// OLEDMonoThemeName keeps the original pure-black palette selectable.
+	OLEDMonoThemeName = "oled-mono"
 	// LightThemeName is the built-in light theme. Light mode is a theme, not an
 	// adaptive colour switch: the UI never asks the terminal for its background.
 	LightThemeName = "rose-pine-dawn"

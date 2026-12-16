@@ -24,12 +24,17 @@ func looksLikeDiff(s string) bool {
 	return false
 }
 
+func diffSectionHeader(width int) string {
+	label := lipgloss.NewStyle().Foreground(activeTheme.Tokens.Info).Bold(true).Render("Δ Changes")
+	return truncateToWidth(label, max(1, width))
+}
+
 // renderDiffView renders a unified diff at the given content width.
 func renderDiffView(diff string, width int) string {
 	t := activeTheme.Tokens
 	w := max(2, width)
 	lines := strings.Split(strings.TrimRight(diff, "\n"), "\n")
-	out := make([]string, 0, len(lines))
+	out := []string{diffSectionHeader(w)}
 	for _, line := range lines {
 		switch {
 		case strings.HasPrefix(line, "@@"), strings.HasPrefix(line, "---"),
@@ -67,7 +72,7 @@ func renderDiffSplit(diff string, width int) string {
 	t := activeTheme.Tokens
 	half := max(4, width/2)
 	lines := strings.Split(strings.TrimRight(diff, "\n"), "\n")
-	var out []string
+	out := []string{diffSectionHeader(width)}
 	var left, right []string
 	flush := func() {
 		n := max(len(left), len(right))

@@ -9,8 +9,8 @@ import (
 
 func TestConfig_TUIThemeDefaults(t *testing.T) {
 	cfg := DefaultConfig()
-	if cfg.TUI.ActiveTheme != TUIDefaultTheme {
-		t.Errorf("default active_theme = %q, want %q", cfg.TUI.ActiveTheme, TUIDefaultTheme)
+	if cfg.TUI.ActiveTheme != "perrin-midnight" {
+		t.Errorf("default active_theme = %q, want perrin-midnight", cfg.TUI.ActiveTheme)
 	}
 	if cfg.TUI.Transparent {
 		t.Error("transparent must default to false")

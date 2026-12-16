@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -55,130 +54,23 @@ func formatVersionLabel(version string) string {
 	return "v" + version
 }
 
-// renderBannerWithProviderState builds the startup hero card, adapting quick-start
-// shortcuts when no provider is configured yet (hiding /model until /provider runs).
-func renderBannerWithProviderState(providerName, modelName, version string, termWidth int, providerConfigured bool) string {
-	if termWidth > 0 && termWidth < 54 {
-		return renderCompactBanner(providerName, modelName, version, termWidth)
+// renderWelcome keeps the next action visible even on a short split pane.
+func (m *Model) renderWelcome(width, height int) string {
+	key, desc := "/sessions", "Resume a session"
+	if !m.providerConfigured {
+		key, desc = "/provider", "Connect a provider"
 	}
-
-	bot := renderPixelMascot()
-	tagline := bannerTaglineStyle.Render("an AI agent harness built around Go")
-	chips := renderSessionChips(providerName, modelName, version)
-
-	var titleBlock string
-	if termWidth == 0 || termWidth >= 68 {
-		titleBlock = lipgloss.JoinVertical(
-			lipgloss.Left,
-			renderPerrinBlockLogo(),
-			tagline,
-			"",
-			chips,
-		)
-	} else {
-		titleBlock = lipgloss.JoinVertical(
-			lipgloss.Left,
-			"",
-			gradientWordmark(20),
-			tagline,
-			"",
-			chips,
-		)
+	action := bannerKeyStyle.Render(key) + bannerDescStyle.Render("  "+desc)
+	if height < 3 {
+		return truncateToWidth(action, width)
 	}
-
-	meta := lipgloss.JoinHorizontal(
-		lipgloss.Top,
-		bot,
-		"   ",
-		titleBlock,
-	)
-
-	grid := renderBannerQuickStart(termWidth == 0 || termWidth >= 68, providerConfigured)
-	innerW := max(lipgloss.Width(meta), lipgloss.Width(grid))
-	divider := bannerDividerStyle.Render(strings.Repeat("─", innerW))
-
-	cardBody := lipgloss.JoinVertical(
-		lipgloss.Left,
-		meta,
-		"",
-		divider,
-		"",
-		grid,
-	)
-
-	card := bannerCardStyle.Render(cardBody)
-	if termWidth > lipgloss.Width(card) {
-		card = lipgloss.NewStyle().
-			Width(termWidth).
-			Align(lipgloss.Center).
-			Render(card)
-	} else if termWidth > 0 {
-		card = lipgloss.NewStyle().MaxWidth(termWidth).Render(card)
+	title := gradientWordmark(width) + bannerDescStyle.Render("  "+formatVersionLabel(m.version))
+	if width >= 40 && height >= 7 {
+		title = lipgloss.JoinHorizontal(lipgloss.Center, renderPixelMascot(), "   ", renderPerrinBlockLogo())
 	}
-	return card
-}
-
-// Naming the endpoint here avoids discovering the wrong one mid-task.
-func renderSessionChips(providerName, modelName, version string) string {
-	chip := func(style lipgloss.Style, value string) string {
-		if value == "" {
-			return ""
-		}
-		return style.Render(value)
+	rows := []string{truncateToWidth(title, width), "", truncateToWidth(action, width)}
+	if height >= 9 && width >= 32 {
+		rows = append(rows, bannerKeyStyle.Render("Ctrl+K   ")+bannerDescStyle.Render("  Command palette"))
 	}
-
-	var parts []string
-	if verChip := chip(chipVersionStyle, formatVersionLabel(version)); verChip != "" {
-		parts = append(parts, verChip)
-	}
-	if providerName == "" {
-		parts = append(parts, chip(chipProviderStyle, "no provider · /provider"))
-	} else {
-		if pChip := chip(chipProviderStyle, providerName); pChip != "" {
-			parts = append(parts, pChip)
-		}
-		if mChip := chip(chipModelStyle, modelName); mChip != "" {
-			parts = append(parts, mChip)
-		}
-	}
-	return strings.Join(parts, " ")
-}
-
-func renderBannerQuickStart(twoCol, providerConfigured bool) string {
-	entry := func(key, desc string) string {
-		k := bannerKeyStyle.Render(fmt.Sprintf("%-9s", key))
-		d := bannerDescStyle.Render(fmt.Sprintf("%-16s", desc))
-		return k + " " + d
-	}
-	secondCmd, secondDesc := "/provider", "choose provider"
-	if providerConfigured {
-		secondCmd, secondDesc = "/model", "switch model"
-	}
-	if !twoCol {
-		return strings.Join([]string{
-			entry("@file", "attach context"),
-			entry(secondCmd, secondDesc),
-			entry("/theme", "change theme"),
-			entry("/help", "commands"),
-		}, "\n")
-	}
-	rows := []string{
-		entry("@file", "attach context") + "   " + entry(secondCmd, secondDesc),
-		entry("/theme", "change theme") + "   " + entry("/orchestrate", "subagents"),
-		entry("Ctrl+K", "command palette") + "   " + entry("/help", "all commands"),
-	}
-	return strings.Join(rows, "\n")
-}
-
-// Narrow-terminal fallback: no pixel bot, clean minimal header.
-func renderCompactBanner(providerName, modelName, version string, termWidth int) string {
-	center := lipgloss.NewStyle().Align(lipgloss.Center).Width(termWidth)
-
-	return strings.Join([]string{
-		compactTitleStyle.Render(center.Render("Perrin")),
-		compactMutedStyle.Render(center.Render("AI agent harness")),
-		compactFaintStyle.Render(center.Render(fmt.Sprintf("%s · %s · v%s", providerName, modelName, version))),
-		"",
-		compactFaintStyle.Render(center.Render("/help for commands")),
-	}, "\n")
+	return lipgloss.JoinVertical(lipgloss.Center, rows...)
 }

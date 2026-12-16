@@ -128,6 +128,7 @@ type Model struct {
 	hOffset       map[int]int
 	spans         []itemSpan
 	sidebarOffset int
+	sidebarOpen   bool
 
 	// @file completion popup, live / slash popup, inline /help popup, and toast.
 	fileComp  fileCompletion
@@ -407,20 +408,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// The outer frame reserves one cell on every edge; the sidebar and
 		// chat panes are measured from the remaining rectangle.
-		g := calculateLayout(m.width, m.height)
+		g := m.layout()
 		// Entering compact hides the sidebar: force focus back to the editor
 		// and clamp any sidebar scroll offset.
 		if g.compact && m.focus == focusSidebar {
 			m.setFocus(focusEditor)
 		}
 		m.sidebarOffset = min(m.sidebarOffset, m.sidebarMaxOffset())
-		taHeight := 3
+		taHeight := 2
 		if m.height <= 14 {
 			taHeight = 1
-		} else if m.height <= 22 {
-			taHeight = 2
 		}
-		m.textarea.SetHeight(taHeight)
+		m.textarea.DynamicHeight = true
+		m.textarea.MinHeight = taHeight
+		m.textarea.MaxHeight = min(8, max(taHeight, m.height/4))
+		// Keep the paste budget independent of the visible editor rows.
+		m.textarea.MaxContentHeight = 10000
 		m.textarea.SetWidth(max(1, g.chatWidth-cellWidth(promptColumn(false))-4))
 		vpH := m.viewportHeight()
 
@@ -439,12 +442,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmds = append(cmds, m.refreshModelPicker())
 			}
 		} else {
-			m.viewport.SetWidth(max(1, g.chatWidth))
-			m.viewport.SetHeight(vpH)
-			m.viewport.SetContent(m.renderMessages())
-			if atBottom {
-				m.viewport.GotoBottom()
-			}
+			m.resizeTranscript(g.chatWidth, vpH, atBottom)
 		}
 		m.dirty = false
 		m.modelPicker.SetWidth(max(1, m.width-10))
@@ -458,7 +456,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// dispatch contract lives in handleKey (focus.go): ctrl+c before
 		// dialogs (approval keeps deny+quit), dialogs first, esc-busy cancel,
 		// then focus routing. It owns the key entirely.
-		return m.handleKey(msg)
+		before := m.textarea.Height()
+		next, cmd := m.handleKey(msg)
+		if next.textarea.Height() != before {
+			next.reflow()
+		}
+		return next, cmd
 
 	case agentChunkMsg:
 		m.mascot.setState(mascotWorking, msgNow())
@@ -536,6 +539,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.dirty {
 			m.flushNow()
 		}
+		m.reflow()
 		cmds = append(cmds, m.listenOutput(), m.refreshSystemStatusCmd())
 
 	case agentToolStartMsg:
@@ -546,6 +550,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// event arrives when the engine commits to the call, which is the edge
 		// between "arguments still streaming" and "call in flight".
 		m.upsertPendingToolCard(msg.name, msg.args, msg.toolCallID, toolCardRunning)
+		if card := m.pendingTools[msg.toolCallID]; card != nil {
+			var target struct {
+				Path string `json:"path"`
+			}
+			if json.Unmarshal([]byte(card.args), &target) == nil {
+				card.target = strings.Join(strings.Fields(safetext.Sanitize(target.Path)), " ")
+			}
+		}
 		// Tool start is discrete: show it now rather than on the next tick.
 		m.flushNow()
 		cmds = append(cmds, m.listenOutput())
@@ -695,6 +707,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.seq == m.mascotSettleSeq && !m.streaming &&
 			(m.mascot.state == mascotSuccess || m.mascot.state == mascotError) {
 			m.mascot.setState(mascotIdle, msgNow())
+			m.reflow()
 		}
 
 	case providerPingMsg:
@@ -840,7 +853,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	pasteOK := !isPaste || (m.overlays.empty() && (m.focus == focusEditor || m.focus == focusNone))
 	if !isKey && pasteOK && !m.overlays.has(overlayApproval) && forwardToTextarea(msg) {
 		var taCmd tea.Cmd
+		before := m.textarea.Height()
 		m.textarea, taCmd = m.textarea.Update(msg)
+		if before != m.textarea.Height() {
+			m.reflow()
+		}
 		cmds = append(cmds, taCmd)
 	}
 
@@ -1139,6 +1156,7 @@ func (m *Model) submitPrompt() tea.Cmd {
 	m.mascotSettleSeq++
 	m.suppressNextDoneMascot = false
 	m.mascot.setState(mascotThinking, msgNow())
+	m.reflow()
 	// Advance the epoch every turn so stale ticks can't match later, and
 	// reset the clock latch so this turn's single chain can arm.
 	m.animEpoch++
@@ -1352,7 +1370,7 @@ func (m Model) render() string {
 	if !m.ready {
 		return "\n  Initializing Perrin…\n"
 	}
-	g := calculateLayout(m.width, m.height)
+	g := m.layout()
 	var chat string
 	if m.inspectedSubagentID != "" {
 		chat = m.renderSubagentInspector(g.chatWidth, m.viewport.Height())
@@ -1602,9 +1620,12 @@ func (m *Model) renderInputArea() string {
 		lines[i] = truncateToWidth(row, innerW)
 	}
 
-	if focused && !m.streaming && m.height >= 18 && m.chatContentWidth() >= 48 && strings.TrimSpace(m.textarea.Value()) == "" {
-		hint := truncateToWidth("    @ file · / commands · Enter send · Shift+Enter newline", innerW)
-		lines = append(lines, composerHintStyle.Render(hint))
+	if focused && !m.streaming && len(lines) > 1 && innerW >= 32 && m.textarea.Value() == "" {
+		hint := "    @ file · / commands"
+		if innerW >= 48 {
+			hint += " · Shift+Enter newline"
+		}
+		lines[1] = composerHintStyle.Render(hint)
 	}
 
 	frame := composerBlurredStyle
@@ -1652,7 +1673,7 @@ func (m *Model) renderInputAreaWithPopup() string {
 			popupRendered = true
 		}
 	}
-	if !popupRendered {
+	if !popupRendered && len(m.messages) > 0 && (m.streaming || m.mascot.state != mascotIdle) {
 		if comp := m.renderCompanionStage(m.chatContentWidth()); comp != "" {
 			area = lipgloss.JoinVertical(lipgloss.Left, comp, area)
 		}
@@ -1701,10 +1722,29 @@ func (m *Model) renderSteerChip() string {
 	return steerChipStyle.Render("↳ " + label + suffix)
 }
 
-// viewportHeight is the transcript height left after the measured chrome,
-// including the steering chip when it is visible.
+func (m *Model) resizeTranscript(width, height int, follow bool) {
+	m.viewport.SetWidth(width)
+	m.viewport.SetHeight(height)
+	m.viewport.SetContent(m.renderMessages())
+	if follow {
+		m.viewport.GotoBottom()
+	}
+}
+
+func (m *Model) toggleSidebar() {
+	m.sidebarOpen = !m.sidebarOpen
+	if !m.sidebarOpen && m.focus == focusSidebar {
+		m.setFocus(focusMain)
+	}
+	m.cache.invalidate() // Same terminal width, different wrapping.
+	w := m.chatContentWidth()
+	m.textarea.SetWidth(max(1, w-cellWidth(promptColumn(false))-4))
+	m.resizeTranscript(w, m.viewportHeight(), m.viewport.AtBottom())
+}
+
+// viewportHeight is the transcript height left after the measured chrome.
 func (m *Model) viewportHeight() int {
-	g := calculateLayout(m.width, m.height)
+	g := m.layout()
 	footerH := lipgloss.Height(m.renderInputAreaWithPopup()) + 1 // merged status/help row
 	if m.inspectedSubagentID != "" {
 		footerH = lipgloss.Height(m.renderReadOnlyComposerLock(m.chatContentWidth())) + 1
@@ -1733,6 +1773,11 @@ func (m *Model) reflow() {
 	}
 	atBottom := m.viewport.AtBottom()
 	m.viewport.SetHeight(m.viewportHeight())
+	if len(m.messages) == 0 {
+		m.viewport.SetContent(m.renderMessages())
+		m.viewport.GotoTop()
+		return
+	}
 	if atBottom {
 		m.viewport.GotoBottom()
 	}
@@ -1743,6 +1788,12 @@ func (m *Model) reflow() {
 func (m *Model) renderHelpLine() string {
 	if m.completionHint != "" {
 		return inputHintStyle.Render(m.completionHint)
+	}
+	if m.ready && len(m.messages) > 0 && !m.viewport.AtBottom() && !m.cancelRequested {
+		if m.streaming {
+			return inputHintStyle.Render("Esc stop · Ctrl+End latest")
+		}
+		return inputHintStyle.Render("Ctrl+End latest")
 	}
 
 	if m.streaming {
@@ -1864,25 +1915,53 @@ func (m *Model) approvalPage() (view string, page, last int) {
 		width = max(14, m.width-2)
 	}
 	inner := width - 4
-	header := truncateToWidth(modalToolNameStyle.Render(safetext.Sanitize(req.ToolName)), inner)
+	toolName := safetext.Sanitize(req.ToolName)
+	if toolName == "" {
+		toolName = "(unnamed tool)"
+	}
+	header := dialogSectionTitle("ACTION") + "  " + truncateToWidth(modalToolNameStyle.Render(toolName), inner)
 	var body []string
+	riskDetails := ""
 	if req.Danger != "" {
 		warning := "⚠ Potentially dangerous: " + safetext.Sanitize(req.Danger)
-		header += "\n" + lipgloss.NewStyle().Foreground(activeTheme.Tokens.Destructive).Render(truncateToWidth(strings.Join(strings.Fields(warning), " "), inner))
+		header += "\n" + lipgloss.NewStyle().Foreground(activeTheme.Tokens.Destructive).Bold(true).Render(truncateToWidth(strings.Join(strings.Fields(warning), " "), inner))
 		if cellWidth(warning) > inner || strings.Contains(warning, "\n") {
-			body = append(body, warning)
+			riskDetails = warning
 		}
 	}
-	for _, arg := range approvalArguments(req) {
+
+	scopeLines := approvalScopeSummary(req)
+	body = append(body, dialogSectionTitle("SCOPE")+" · "+scopeLines[0])
+	body = append(body, scopeLines[1:]...)
+	if riskDetails != "" {
+		body = append(body, riskDetails)
+	}
+	if names := m.grantedToolNames(); len(names) > 0 {
+		body = append(body, dialogSectionTitle("SESSION GRANTS"))
+		for _, name := range names {
+			body = append(body, "granted: "+name)
+		}
+	}
+
+	args := approvalArguments(req)
+	for i, arg := range args {
 		if !m.approvalFullArgs {
-			arg = truncateToWidth(strings.NewReplacer("\n", "↵", "\t", "⇥").Replace(arg), inner)
+			arg = truncateToWidth(strings.NewReplacer("\n", "↵", "	", "⇥").Replace(arg), inner)
 		}
 		key, value, _ := strings.Cut(arg, ": ")
-		body = append(body, modalArgKeyStyle.Render(key)+": "+modalArgValStyle.Render(value))
+		line := modalArgKeyStyle.Render(key) + ": " + modalArgValStyle.Render(value)
+		if i == 0 {
+			line = dialogSectionTitle("DETAILS") + " · " + line
+		}
+		body = append(body, line)
 	}
 	preview := safetext.Sanitize(req.Preview)
 	if preview != "" {
-		body = append(body, "Preview:")
+		if len(args) == 0 {
+			body = append(body, dialogSectionTitle("DETAILS")+" · Preview:")
+		} else {
+			body = append(body, "Preview:")
+		}
 		if looksLikeDiff(preview) && !m.approvalFullArgs {
 			if m.diffSplit {
 				preview = renderDiffSplit(preview, inner)
@@ -1892,16 +1971,8 @@ func (m *Model) approvalPage() (view string, page, last int) {
 		}
 		body = append(body, preview)
 	}
-	if names := m.grantedToolNames(); len(names) > 0 {
-		body = append(body, "granted: "+strings.Join(names, "\ngranted: "))
-	}
-	scope := "none"
-	if len(req.TrustedReadOnly) > 0 {
-		scope = strings.Join(req.TrustedReadOnly, ", ")
-	}
-	body = append([]string{"Read-only MCP tools: " + scope}, body...)
 	lines := strings.Split(ansi.Wrap(strings.Join(body, "\n"), inner, ""), "\n")
-	buttons := dialogButton("✓ Approve", m.approvalFocus == 0, req.Danger != "") + "  " + dialogButton("✗ Deny", m.approvalFocus == 1, false)
+	buttons := dialogDecisionButton("Approve once", "y", m.approvalFocus == 0, req.Danger != "") + "  " + dialogDecisionButton("Deny", "n", m.approvalFocus == 1, false)
 	help := "Tab switch · Enter confirm · Esc deny · v full text"
 	if looksLikeDiff(safetext.Sanitize(req.Preview)) {
 		help += " · t split · f fullscreen"
@@ -1914,8 +1985,15 @@ func (m *Model) approvalPage() (view string, page, last int) {
 		help += "r read-only turn"
 	}
 	if inner < 35 || m.height < 14 {
-		buttons = "y Approve / n Deny"
-		help = "PgUp/PgDn · v full"
+		buttons = dialogDecisionButton("Approve", "y", m.approvalFocus == 0, req.Danger != "") + "  " + dialogDecisionButton("Deny", "n", m.approvalFocus == 1, false)
+		help = "Enter selected · y approve · n deny · Esc deny\nPgUp/PgDn scroll · v full"
+		if req.ToolName != "/commit" {
+			help += "\n"
+			if !req.SingleUse {
+				help += "a exact-argument session grant · "
+			}
+			help += "r read-only turn"
+		}
 	}
 	footer := ansi.Wrap(buttons+"\n"+help, inner, "")
 	// Frame borders, title and page indicator each occupy one row.
@@ -1982,6 +2060,7 @@ func (m *Model) addMessage(msg ChatMessage) {
 // transcript, when the call started (the elapsed badge), how much of its
 // argument preview has been revealed, and which lifecycle phase it is in.
 type toolCard struct {
+	target string
 	index  int
 	since  time.Time
 	args   string

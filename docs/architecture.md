@@ -34,7 +34,7 @@ contract see [hooks.md](hooks.md); for the threat model see
 | `internal/safetext` | Strips ANSI escapes and control characters from untrusted model/tool text before it reaches a terminal. |
 | `internal/session` | SQLite session store (WAL, owner-only files), workspace-scoped resume queries, summary-anchor replay, transcript export and tool-argument redaction. |
 | `internal/tools` | Tool registry and the seven built-ins, path confinement and sensitive-file/hardlink checks, shell execution, diff previews, the permission service (modes, danger classification, keyed grants, first-answer-wins), per-call hook approvals, secret redaction. |
-| `internal/tui` | Bubble Tea v2 interface: theme system, OLED Mono default & Pixel Cat companion, sidebar/gutter layout, interactive `/provider` switcher/configurator (`provider_dialog.go`), live `/` command completion (`slashcomp.go`), `/orchestrate` & `Ctrl+A` subagent inspector (`orchestration.go`), glamour markdown and banded diffs, tool cards, dialogs/toasts, focus/keymap, shared clock and render cache. |
+| `internal/tui` | Bubble Tea v2 interface: Perrin Midnight default & Pixel Cat companion, optional workspace sidebar, interactive `/provider` switcher/configurator (`provider_dialog.go`), live `/` command completion (`slashcomp.go`), `/orchestrate` & `Ctrl+A` subagent inspector (`orchestration.go`), glamour markdown and banded diffs, tool groups, dialogs/toasts, focus/keymap, shared clock and render cache. |
 | `internal/version` | Build version placeholder, injected at link time by releases. |
 
 **`cmd/perrin`** owns process startup and nothing else. It creates the data
@@ -745,10 +745,10 @@ coalescing, motion gate, approval-priority overlays and steering.
 ### Themes
 
 Every colour derives from the active theme's semantic tokens — 40 roles plus a
-16-slot ANSI remap. Eight built-ins ship (`oled-mono` pure-black OLED default,
+16-slot ANSI remap. Nine built-ins ship (`perrin-midnight` default, `oled-mono`,
 `gruvbox-dark`, `keanu`, `rose-pine`, `rose-pine-moon`, `oled-gold`,
 `oled-amber`, and `rose-pine-dawn` light); deprecated legacy names
-(`perrin-dark`, `perrin`, `charm`) resolve to `oled-mono`; user themes are
+(`perrin-dark`, `perrin`, `charm`) resolve to `perrin-midnight`; user themes are
 JSON override documents in the config `themes/` dir.
 `styles.go`'s `rebuildStyles()` is the one place styles are constructed; a
 switch bumps `themeGeneration`, invalidating every cached markdown render.
@@ -758,16 +758,14 @@ reference: [themes.md](themes.md). Files: `theme.go`, `palette.go`,
 
 ### Layout
 
-`layout.go` computes the geometry: a one-cell outer margin; a **32-column right
-sidebar** (8-row gradient logo plus session/model/workspace/MCP/context
-sections, scrolling when content overflows); 2 blank columns and 1 blank row as
-separators; chat with a universal **2-cell gutter** (user primary rule, focused
-thick rule, no card borders), one blank row between items, markdown capped at
-120 columns; a borderless textarea with a **4-cell prompt column contract**
-(badge+margin vs ::: dots — text never shifts); a pills strip (todos / queued
-steering); and a 1-row help/status bar. Below **120×30** the layout switches to
-compact mode: a 1-row header (wordmark + diagonal field + dot-separated
-path/context/hints) and full-width chat. Width changes are render-cache epochs.
+`layout.go` defaults to full-width chat with a one-row workspace header.
+At **120×30** or larger, `Ctrl+B` toggles a **32-column sidebar** with Git
+changes, tasks, workers, context and diagnostics. Toggling invalidates cached
+message widths even without a terminal resize. Chat uses a two-cell gutter and
+wraps Markdown at up to 120 columns. The multiline composer grows to at most
+eight rows and keeps the prompt and queue badge in the same four-cell column.
+`Space` toggles groups of consecutive successful exploration results. Errors,
+edits and diffs stay separate. `Ctrl+End` resumes following the latest output.
 Files: `layout.go`, `model.go`, `banner.go`, `mascot.go`.
 
 ### Chat rendering

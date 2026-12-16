@@ -50,6 +50,22 @@ func TestPERRINTHEMEForcesPolarityTheme(t *testing.T) {
 	}
 }
 
+func TestEmptyConfiguredThemeSelectsPerrinMidnight(t *testing.T) {
+	restoreTheme(t)
+	t.Setenv("PERRIN_THEME", "")
+
+	got := ApplyThemeSettings("")
+	if got.Name != DefaultThemeName {
+		t.Fatalf("empty configured theme selected %q, want %q", got.Name, DefaultThemeName)
+	}
+	if got.Label != "Perrin Midnight" {
+		t.Errorf("default theme label = %q, want Perrin Midnight", got.Label)
+	}
+	if bg := hexOf(colorBg); bg != "#101216" {
+		t.Errorf("active default background = %s, want graphite #101216", bg)
+	}
+}
+
 func TestConfiguredThemeAppliesWhenEnvIsUnset(t *testing.T) {
 	restoreTheme(t)
 	t.Setenv("PERRIN_THEME", "")
@@ -99,7 +115,7 @@ func TestViewPaintsAppBackgroundEveryPath(t *testing.T) {
 	if v.MouseMode != tea.MouseModeCellMotion {
 		t.Errorf("MouseMode = %v, want cell motion", v.MouseMode)
 	}
-	if got := hexOf(v.BackgroundColor); got != "#000000" {
+	if got := hexOf(v.BackgroundColor); got != "#101216" {
 		t.Errorf("view background = %s, want default bg_base", got)
 	}
 
@@ -115,7 +131,7 @@ func TestViewPaintsAppBackgroundEveryPath(t *testing.T) {
 	// The real View must route through the same decision.
 	full := newThemeTestModel()
 	full.width, full.height = 100, 30
-	if got := hexOf(full.View().BackgroundColor); got != "#000000" {
+	if got := hexOf(full.View().BackgroundColor); got != "#101216" {
 		t.Errorf("View background = %s, want default bg_base", got)
 	}
 }
